@@ -68,4 +68,110 @@
       return nativeEval(source);
     }
   };
+
+  // ── Webpack-JSONP hook (non-eval builds) ──────────────────────────────────────────
+  // As of a 2025 client change, leet.city stopped the obfuscator.io eval-packing and now
+  // ships Nitro 1.5.0 as plain external scripts (vendors.min.js / main.min.js), so the
+  // window.eval override above never sees the bundle. That build is webpack 4, exposing a
+  // JSONP chunk array at window['webpackJsonpnitro-react']; each chunk pushes
+  // [chunkIds, {moduleId: factory}, entries]. We trap that array's push and, for any module
+  // factory whose source carries one of the SAME anchor tokens patch() targets, recompile
+  // the factory through patch(). A webpack 4 module factory is a pure (module, exports,
+  // __webpack_require__) function with no outer-closure references — everything it needs
+  // arrives via its args — so rebuilding it from its own source text and swapping it back in
+  // is safe, exactly like the whole-bundle eval patch was. This reuses every patch() regex
+  // unchanged; only the delivery differs (per-factory here vs one blob in the eval path).
+  var JSONP_KEY = 'webpackJsonpnitro-react';
+  var ANCHORS = ['_selectionShader=', '_roomManager.addUpdateCategory(', '_originalTileMap=void 0'];
+  function _patchFactories(modules) {
+    if (!modules) return;
+    for (var id in modules) {
+      if (!Object.prototype.hasOwnProperty.call(modules, id)) continue;
+      var f = modules[id];
+      if (typeof f !== 'function' || f.__ghPatched) continue;
+      var src;
+      try { src = Function.prototype.toString.call(f); } catch (e) { continue; }
+      var hit = false;
+      for (var a = 0; a < ANCHORS.length; a++) { if (src.indexOf(ANCHORS[a]) !== -1) { hit = true; break; } }
+      if (!hit) continue;
+      var patched = patch(src);
+      if (patched === src) {
+        // Token present but no regex matched — minified shape changed. Stash the context so
+        // the new form can be read off window.__gh_reSrc and the regex re-anchored.
+        try {
+          var k = src.indexOf('_roomManager.addUpdateCategory(');
+          if (k !== -1) {
+            (window.__gh_reSrc = window.__gh_reSrc || []).push(src.slice(Math.max(0, k - 50), k + 140));
+          }
+        } catch (e) {}
+        continue; // leave factory intact
+      }
+      try {
+        var nf = nativeEval('(' + patched + ')');
+        if (typeof nf === 'function') {
+          // Run the patched factory, but if it throws at execution the module must still
+          // load — fall back to the ORIGINAL factory on a fresh exports object so a bad
+          // recompile can only cost the exposure, never hang the whole client.
+          (function(orig, rebuilt) {
+            var safe = function(module, exports, req) {
+              try { return rebuilt.call(this, module, exports, req); }
+              catch (err) {
+                console.error('[Gheloo] patched module threw — running original', id, err);
+                module.exports = {};
+                return orig.call(module.exports, module, module.exports, req);
+              }
+            };
+            safe.__ghPatched = true;
+            modules[id] = safe;
+          })(f, nf);
+        }
+      } catch (e) {
+        console.error('[Gheloo] webpack factory patch failed for module', id, e);
+      }
+    }
+  }
+  function _hookJsonpArray(arr) {
+    if (!arr || arr.__ghHooked) return arr;
+    // Any chunks already queued before we got here still need patching.
+    try { for (var i = 0; i < arr.length; i++) { if (arr[i] && arr[i][1]) _patchFactories(arr[i][1]); } } catch (e) {}
+    // webpack 4's JSONP runtime does: a = l.push.bind(l)  (captures the ORIGINAL push, used
+    // internally as the "append" fn `c`), THEN l.push = r. If our getter handed back the
+    // wrapper for that first read, webpack's `c` would be our wrapper and its internal
+    // `c&&c(chunk)` would recurse into chunk-processing instead of a plain array append —
+    // which corrupts the runtime and hangs the client at ~2%. So: before webpack installs
+    // its own r, the getter returns the NATIVE push (webpack's `c` stays correct); only
+    // after r is installed do chunk-script `.push(...)` calls get the wrapper.
+    var nativePush = Array.prototype.push;
+    // If webpack already installed its own push (`r`) before we got here, capture it so we
+    // delegate to it — never drop it, or queued chunks would stop processing and hang.
+    var webpackR = (typeof arr.push === 'function' && arr.push !== nativePush) ? arr.push : null;
+    var wrapper = function(chunk) {
+      try { if (chunk && chunk[1]) _patchFactories(chunk[1]); } catch (e) {}
+      return webpackR.apply(this, arguments);
+    };
+    try {
+      Object.defineProperty(arr, 'push', {
+        configurable: true,
+        get: function() { return webpackR ? wrapper : nativePush; },
+        set: function(v) { webpackR = v; }
+      });
+    } catch (e) { /* non-configurable — leave webpack alone rather than risk a hang */ }
+    arr.__ghHooked = true;
+    return arr;
+  }
+  try {
+    if (window[JSONP_KEY]) {
+      _hookJsonpArray(window[JSONP_KEY]);
+    } else {
+      // Trap the array the moment webpack creates it (`window[key] = window[key] || []`).
+      var _held;
+      Object.defineProperty(window, JSONP_KEY, {
+        configurable: true,
+        get: function() { return _held; },
+        set: function(v) { _held = _hookJsonpArray(v); }
+      });
+    }
+  } catch (e) {
+    console.error('[Gheloo] webpack-jsonp hook install failed', e);
+  }
 })();
