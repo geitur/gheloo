@@ -281,6 +281,9 @@
     const name          = r.str();
     const motto         = r.str();
     const figure        = r.str();
+    // Extra int added by a Leet update on 2026-12-18 (seen as 0, probably the avatar frame).
+    // Without it every later field shifts, and every user after the first is garbage.
+    const frame         = r.int();
     const index         = r.int();
     const x             = r.int();
     const y             = r.int();
@@ -337,7 +340,7 @@
       } catch(_) {}
     }
 
-    return { id, index, name, motto, figure, x, y, z, bodyDirection, type, entityType, gender, groupId, groupStatus, favoriteGroup, swimFigure, achievementScore, isModerator, botType, petType, isUser, isBot, isPet };
+    return { id, index, name, motto, figure, frame, x, y, z, bodyDirection, type, entityType, gender, groupId, groupStatus, favoriteGroup, swimFigure, achievementScore, isModerator, botType, petType, isUser, isBot, isPet };
   }
 
   // Users (IN): count then HEntity[]

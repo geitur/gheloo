@@ -174,8 +174,29 @@
     return next.length > HISTORY_CAP ? next.slice(next.length - HISTORY_CAP) : next;
   }
 
+  // Guards the DB against misread packets. When Leet changed the Users packet (2026-12-18)
+  // the parser produced rows with an empty name and NUL characters; Postgres rejects the
+  // whole batch on a NUL, so the outbox kept retrying the same batch and nothing was logged
+  // anymore. Returns null for a row that can't be a real user, so it leaves the queue.
+  var CONTROL_CHARS = /[\u0000-\u001f]/;
+  function cleanUser(u) {
+    if (!u || !Number.isInteger(u.id) || u.id <= 0) return null;
+    if (typeof u.name !== 'string' || !u.name || CONTROL_CHARS.test(u.name)) return null;
+    var c = Object.assign({}, u);
+    ['motto', 'figure', 'gender', 'favoriteGroup'].forEach(function(k) {
+      if (typeof c[k] === 'string') c[k] = c[k].replace(/\u0000/g, '');
+    });
+    // An impossible type means everything after the figure was misread: drop those fields
+    // so upsertUsers falls back to what the DB already has.
+    if (c.type !== undefined && !(c.type >= 1 && c.type <= 4)) {
+      delete c.type; delete c.gender; delete c.favoriteGroup; delete c.achievementScore;
+    }
+    return c;
+  }
+
   async function upsertUsers(users, opts) {
     opts = opts || {};
+    users = users.map(cleanUser).filter(Boolean);
     var source = opts.source || 'room';
     var roomId = window.Room ? window.Room.id : null;
     var now    = new Date().toISOString();
@@ -248,7 +269,7 @@
       // fall back to whatever's already on the DB row instead of blanking it out.
       var motto  = u.motto             !== undefined ? (u.motto || '')                    : (ex.motto || '');
       var gender = u.gender            !== undefined ? (u.gender || '').toUpperCase()      : (ex.gender || '');
-      var type   = u.type              !== undefined ? u.type                              : (ex.type !== undefined ? ex.type : 1);
+      var type   = u.type              !== undefined ? u.type                              : (ex.type >= 1 && ex.type <= 4 ? ex.type : 1);
       var favGrp = u.favoriteGroup     !== undefined ? (u.favoriteGroup || '')             : (ex.favorite_group || '');
       var score  = u.achievementScore  !== undefined ? (u.achievementScore || 0)           : (ex.achievement_score || 0);
 
