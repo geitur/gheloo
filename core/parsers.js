@@ -284,6 +284,12 @@
     // Extra int added by a Leet update on 2026-12-18 (seen as 0, probably the avatar frame).
     // Without it every later field shifts, and every user after the first is garbage.
     const frame         = r.int();
+    // Leet update ~2026-12-21: 3 more ints (banner, trail, aura ids, 0 when none) and the
+    // profile card colour string ("#rrggbb" or ""), all before index. Same shift problem as above.
+    const banner        = r.int();
+    const trail         = r.int();
+    const aura          = r.int();
+    const profileColor  = r.str();
     const index         = r.int();
     const x             = r.int();
     const y             = r.int();
@@ -340,7 +346,7 @@
       } catch(_) {}
     }
 
-    return { id, index, name, motto, figure, frame, x, y, z, bodyDirection, type, entityType, gender, groupId, groupStatus, favoriteGroup, swimFigure, achievementScore, isModerator, botType, petType, isUser, isBot, isPet };
+    return { id, index, name, motto, figure, frame, banner, trail, aura, profileColor, x, y, z, bodyDirection, type, entityType, gender, groupId, groupStatus, favoriteGroup, swimFigure, achievementScore, isModerator, botType, petType, isUser, isBot, isPet };
   }
 
   // Users (IN): count then HEntity[]
