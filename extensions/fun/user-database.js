@@ -5,7 +5,7 @@
   // in core/supabase.js for the full setup (VM address, Caddy's /rest/v1 rewrite, how
   // to rotate the anon key, how to apply schema changes). Same API shape either way,
   // so every fetch below still targets /rest/v1/... unchanged.
-  const SUPABASE_URL      = 'https://userlogger.databin.uk';
+  const SUPABASE_URL      = 'https://data.databin.uk';
   const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoiYW5vbiIsImlzcyI6ImdoZWxvby1zZWxmaG9zdCIsImlhdCI6MTcwMDAwMDAwMCwiZXhwIjo0MTAyNDQ0ODAwfQ.9uAMhqRJOL-m_xtTO5duAUOAw-4pKk4LEENcT47crXU';
   const HEADERS = {
     'apikey':        SUPABASE_ANON_KEY,
@@ -800,7 +800,7 @@
     return 3;
   }
 
-  function _applyFilters() {
+  function _applyFilters(keepShown) {
     if (!panel) return;
     const q = (panel.querySelector('#__udb_search').value || '').toLowerCase().trim();
     let list = _all.filter(function(u) {
@@ -810,7 +810,7 @@
       return _matchesQuery(hay, q);
     });
     if (q) list = list.slice().sort(function(a, b) { return _matchScore(a, q) - _matchScore(b, q); });
-    _renderList(list, q);
+    _renderList(list, q, keepShown === true);
   }
 
   // If a search hit someone only because one of their OLD names matches (not their
@@ -826,28 +826,54 @@
     return null;
   }
 
-  // At 30k+ logged users, building one DOM row (+ avatar <img>) per match locks up the
-  // page — cap what actually renders and push people toward the search bar to narrow it
-  // down instead. Click handling is delegated once on the list container (buildPanel),
-  // not attached per row, so this cap is the only thing keeping render cost bounded.
-  const RENDER_CAP = 200;
+  // ── Paged lists ────────────────────────────────────────────────────────────────
+  // At 30k+ logged users (or thousands of ban-check hits), building one DOM row (+ avatar
+  // <img>) per item locks up the game. Every list here renders PAGE rows at a time and
+  // appends the next PAGE on "Meer laden" or when scrolled near the bottom — appended,
+  // never a full rebuild. Click handling stays delegated on each list container.
+  const PAGE = 100;
 
-  function _renderList(users, q) {
-    const countEl = panel.querySelector('#__udb_count');
-    const listEl = panel.querySelector('#__udb_list');
-    countEl.textContent = users.length.toLocaleString('nl-BE') + ' user' + (users.length !== 1 ? 's' : '') + (_all.length !== users.length ? ' of ' + _all.length.toLocaleString('nl-BE') : '');
+  // state: { items: [], shown: n, row: fn(item) -> html }
+  function _moreHtml(state) {
+    const left = state.items.length - state.shown;
+    if (left <= 0) return '';
+    return '<button type="button" class="__udb_more_btn">Meer laden (' + Math.min(PAGE, left).toLocaleString('nl-BE')
+      + ' van ' + left.toLocaleString('nl-BE') + ' resterend)</button>';
+  }
 
-    if (!users.length) {
-      listEl.innerHTML = '<div class="__udb_empty_sm">' + (_all.length ? 'No matches.' : 'No users logged yet.') + '</div>';
-      return;
-    }
+  // keepShown: live re-render (new data arrived) — keep however many pages were already
+  // loaded instead of collapsing back to the first one under the user's scroll.
+  function _renderPaged(listEl, state, items, keepShown) {
+    state.items = items;
+    state.shown = Math.min(items.length, keepShown ? Math.max(PAGE, state.shown || 0) : PAGE);
+    listEl.innerHTML = items.slice(0, state.shown).map(state.row).join('') + _moreHtml(state);
+  }
 
-    const shown = users.length > RENDER_CAP ? users.slice(0, RENDER_CAP) : users;
+  function _pagedMore(listEl, state) {
+    const btn = listEl.querySelector(':scope > .__udb_more_btn');
+    if (!btn) return;
+    const next = state.items.slice(state.shown, state.shown + PAGE);
+    state.shown += next.length;
+    btn.remove();
+    listEl.insertAdjacentHTML('beforeend', next.map(state.row).join('') + _moreHtml(state));
+  }
 
-    listEl.innerHTML = shown.map(function(u) {
+  function _wirePaged(listEl, state) {
+    listEl.addEventListener('click', function(e) {
+      if (e.target.closest('.__udb_more_btn')) _pagedMore(listEl, state);
+    });
+    listEl.addEventListener('scroll', function() {
+      if (listEl.scrollTop + listEl.clientHeight >= listEl.scrollHeight - 150) _pagedMore(listEl, state);
+    }, { passive: true });
+  }
+
+  let _listQ = '';
+  const _listState = {
+    items: [], shown: 0,
+    row: function(u) {
       const hasAv = !!u.figure;
       const selCls = _selId === u.id ? ' sel' : '';
-      const oldName = _oldNameMatch(u, q);
+      const oldName = _oldNameMatch(u, _listQ);
       const subText = oldName
         ? '<span class="__udb_row_oldname">Old name: ' + _esc(oldName) + '</span>'
         : (u.motto ? _esc(u.motto) : (u.favorite_group ? _esc(u.favorite_group) : ''));
@@ -862,23 +888,28 @@
         + (subText ? '<div class="__udb_row_sub">' + subText + '</div>' : '')
         + '</div>'
         + '</div>';
-    }).join('') + (users.length > RENDER_CAP
-      ? '<div class="__udb_empty_sm">Showing first ' + RENDER_CAP + ' of ' + users.length + ' — search to narrow down.</div>'
-      : '');
-  }
+    },
+  };
 
-  function _renderNameChanges() {
-    if (!ncPanel) return;
-    const listEl = ncPanel.querySelector('#__udb_nc_list');
-    const users = _all.filter(function(u) { return u.previous_names && u.previous_names.length > 0; })
-      .sort(function(a, b) { return new Date(b.last_name_change || 0) - new Date(a.last_name_change || 0); });
+  function _renderList(users, q, keepShown) {
+    const countEl = panel.querySelector('#__udb_count');
+    const listEl = panel.querySelector('#__udb_list');
+    countEl.textContent = users.length.toLocaleString('nl-BE') + ' user' + (users.length !== 1 ? 's' : '') + (_all.length !== users.length ? ' of ' + _all.length.toLocaleString('nl-BE') : '');
 
     if (!users.length) {
-      listEl.innerHTML = '<div class="__udb_empty_sm">No name changes logged yet.</div>';
+      _listState.items = []; _listState.shown = 0;
+      listEl.innerHTML = '<div class="__udb_empty_sm">' + (_all.length ? 'No matches.' : 'No users logged yet.') + '</div>';
       return;
     }
+    // A new search starts back at page 1; a live update keeps what's loaded.
+    const sameQuery = q === _listQ;
+    _listQ = q;
+    _renderPaged(listEl, _listState, users, keepShown && sameQuery);
+  }
 
-    listEl.innerHTML = users.map(function(u) {
+  const _ncState = {
+    items: [], shown: 0,
+    row: function(u) {
       const hasAv = !!u.figure;
       const pills = u.previous_names.slice().reverse().map(function(n) {
         return '<span class="__udb_dc_tag">' + _esc(n) + '</span>';
@@ -894,14 +925,21 @@
         + '<div class="__udb_dc_tags">' + pills + '</div>'
         + '</div>'
         + '</div>';
-    }).join('');
+    },
+  };
 
-    listEl.querySelectorAll('.__udb_ncrow').forEach(function(row) {
-      row.addEventListener('click', function() {
-        panel.style.display = '';
-        _showUser(parseInt(row.dataset.uid, 10));
-      });
-    });
+  function _renderNameChanges(keepShown) {
+    if (!ncPanel) return;
+    const listEl = ncPanel.querySelector('#__udb_nc_list');
+    const users = _all.filter(function(u) { return u.previous_names && u.previous_names.length > 0; })
+      .sort(function(a, b) { return new Date(b.last_name_change || 0) - new Date(a.last_name_change || 0); });
+
+    if (!users.length) {
+      _ncState.items = []; _ncState.shown = 0;
+      listEl.innerHTML = '<div class="__udb_empty_sm">No name changes logged yet.</div>';
+      return;
+    }
+    _renderPaged(listEl, _ncState, users, keepShown === true);
   }
 
   function _rowHtml(label, value) {
@@ -1156,6 +1194,8 @@
       '#__udb_count{padding:0 12px 8px;font-size:9px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;color:#5c5e6b}',
       '#__udb_list{flex:1;overflow-y:auto;border-top:1px solid #23252f}',
       '.__udb_empty_sm{padding:20px 14px;color:#5c5e6b;font-size:11px;text-align:center}',
+      '.__udb_more_btn{display:block;width:calc(100% - 16px);margin:8px auto;padding:8px 10px;border:1px solid #2c2f3d;border-radius:8px;background:#1a1c26;color:#A6B0FF;font:inherit;font-size:11px;font-weight:700;cursor:pointer;flex-shrink:0}',
+      '.__udb_more_btn:hover{background:#23263a}',
       '.__udb_row{display:flex;align-items:center;gap:8px;padding:8px 10px;border-bottom:1px solid rgba(255,255,255,0.05);cursor:pointer}',
       '.__udb_row:hover{background:rgba(255,255,255,0.04)}',
       '.__udb_row.sel{background:rgba(108,124,255,0.12);border-left:2px solid #6C7CFF;padding-left:8px}',
@@ -1268,8 +1308,11 @@
       '#__udb_bc_stats{padding:12px 14px;display:none;flex-direction:column;gap:8px;font-size:11px}',
       '#__udb_bc_progress_line{font-weight:700;color:#eceefb}',
       '#__udb_bc_status_line{color:#A6B0FF;font-family:monospace;font-size:10px}',
-      '.__udb_bc_results_hdr{font-size:9px;font-weight:800;letter-spacing:.8px;text-transform:uppercase;color:#5c5e6b;margin-top:4px}',
-      '#__udb_bc_results_list{max-height:220px;overflow-y:auto;display:flex;flex-direction:column;gap:6px}',
+      '.__udb_bc_results_hdr_row{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:4px}',
+      '.__udb_bc_results_hdr{font-size:9px;font-weight:800;letter-spacing:.8px;text-transform:uppercase;color:#5c5e6b}',
+      '#__udb_bc_export_btn{margin-top:0!important;flex-shrink:0}',
+      '.__udb_bc_list{max-height:170px;overflow-y:auto;display:flex;flex-direction:column;gap:6px}',
+      '.__udb_bc_found_hdr{color:#7CE0B0}',
       '.__udb_bc_row{display:flex;align-items:center;justify-content:space-between;gap:8px;background:#1c1e2a;border:1px solid #23252f;border-radius:8px;padding:7px 9px}',
       '.__udb_bc_row_info{display:flex;flex-direction:column;gap:2px;min-width:0}',
       '.__udb_bc_row_id{font-size:11px;font-weight:700;color:#eceefb}',
@@ -1287,7 +1330,7 @@
       '<div class="__udb_card">'
       + '<div class="__udb_hdr" id="__udb_hdr">'
       + '<span class="__udb_eyebrow">Gheloo</span>'
-      + '<span class="__udb_title" id="__udb_title_link" title="Open userlogger.databin.uk">User Database</span>'
+      + '<span class="__udb_title" id="__udb_title_link" title="Open data.databin.uk">User Database</span>'
       + '<span class="__udb_hdr_spacer"></span>'
       + '<button class="__udb_iconbtn" id="__udb_scan_btn" popovertarget="__udb_scan_popover" title="Scan user ids — kies scanner">' + _ICON_RADAR + '</button>'
       + '<div id="__udb_scan_popover" popover class="__udb_scan_popover">'
@@ -1321,7 +1364,7 @@
     });
 
     panel.querySelector('#__udb_title_link').addEventListener('click', function() {
-      window.open('https://userlogger.databin.uk/', '_blank');
+      window.open('https://data.databin.uk/', '_blank');
     });
     panel.querySelector('#__udb_close').addEventListener('click', function() { panel.style.display = 'none'; });
     panel.querySelector('#__udb_search').addEventListener('input', function() { _applyFilters(); });
@@ -1363,6 +1406,7 @@
       const row = e.target.closest('.__udb_row');
       if (row) _showUser(parseInt(row.dataset.uid, 10));
     });
+    _wirePaged(panel.querySelector('#__udb_list'), _listState);
   }
 
   function buildNameChangesPanel() {
@@ -1385,6 +1429,14 @@
     });
 
     ncPanel.querySelector('#__udb_nc_close').addEventListener('click', function() { ncPanel.style.display = 'none'; });
+    const ncList = ncPanel.querySelector('#__udb_nc_list');
+    ncList.addEventListener('click', function(e) {
+      const row = e.target.closest('.__udb_ncrow');
+      if (!row) return;
+      panel.style.display = '';
+      _showUser(parseInt(row.dataset.uid, 10));
+    });
+    _wirePaged(ncList, _ncState);
   }
 
   function buildAvatarCheckPanel() {
@@ -1712,6 +1764,7 @@
   let _bcIdx        = 0;
   let _bcActive     = false;
   let _bcResults    = [];   // entries from _bcQueue that never replied within BC_MAX_ATTEMPTS
+  let _bcFound      = [];   // entries from _bcQueue that DID reply (account exists / not banned)
   let _bcWaitingId  = null; // id the current attempt's wait is listening for
   let _bcGotReply   = false;
   // ids currently re-probed via a result row's "Open profile" button — a reply for one
@@ -1732,8 +1785,7 @@
     if (!n || n < 1) n = 1;
     _bcMaxAttempts = n;
     localStorage.setItem(BC_ATTEMPTS_KEY, String(n));
-    const hdr = bcPanel && bcPanel.querySelector('#__udb_bc_results_hdr');
-    if (hdr) hdr.textContent = 'Niet gevonden (' + _bcMaxAttempts + '/' + _bcMaxAttempts + ' gemist)';
+    _bcRenderResults(true);
   }
 
   // Own listener, independent of the id-discovery scanner's — window.onPacket supports
@@ -1746,8 +1798,9 @@
       _bcRecheckWaiting.delete(p.parsed.id);
       const idx = _bcResults.findIndex(function(r) { return r.id === p.parsed.id; });
       if (idx !== -1) {
-        _bcResults.splice(idx, 1);
-        _bcRenderResults();
+        const moved = _bcResults.splice(idx, 1)[0];
+        _bcFound.push(moved);
+        _bcRenderResults(true);
         _bcRenderProgress();
       }
     }
@@ -1863,19 +1916,36 @@
     return false;
   }
 
+  // Ping "bevroren" (multitab.js's probe got no answer 3x — window.__ghk_pingFrozen) means the
+  // connection is lagging: every probe would then look like a miss and land healthy accounts
+  // in "Niet gevonden". So the check waits while frozen and carries on by itself once the
+  // ping answers again. Only active while Settings > Performance > Ping is on (the flag stays
+  // false otherwise).
+  async function _bcWaitWhileFrozen() {
+    if (!window.__ghk_pingFrozen) return;
+    _bcSetStatus('Ping bevroren — wacht tot de ping terug werkt, gaat dan vanzelf verder…');
+    while (_bcActive && window.__ghk_pingFrozen) await _bcSleep(500);
+    if (_bcActive) _bcSetStatus('Ping werkt weer — verder met checken.');
+  }
+
   async function _bcRun() {
     while (_bcActive && _bcIdx < _bcQueue.length) {
+      await _bcWaitWhileFrozen();
+      if (!_bcActive) break;
       const item = _bcQueue[_bcIdx];
       const ok = await _bcCheckOne(item.id);
       if (!_bcActive) break; // paused mid-check — don't count this one either way
-      if (!ok) { _bcResults.push(item); _bcRenderResults(); }
+      // Froze during this very check: a miss now says nothing about the account — redo it.
+      if (!ok && window.__ghk_pingFrozen) continue;
+      if (!ok) _bcResults.push(item); else _bcFound.push(item);
+      _bcScheduleRenderResults();
       _bcIdx++;
       _bcRenderProgress();
     }
     if (_bcActive && _bcIdx >= _bcQueue.length) {
       _bcActive = false;
       _bcUpdateButtons();
-      _bcSetStatus('Klaar — ' + _bcQueue.length + ' id(s) gecheckt, ' + _bcResults.length + ' niet gevonden.');
+      _bcSetStatus('Klaar — ' + _bcQueue.length + ' id(s) gecheckt: ' + _bcFound.length + ' gevonden, ' + _bcResults.length + ' niet gevonden.');
     }
   }
 
@@ -1887,16 +1957,23 @@
   function _bcRenderProgress() {
     const el = bcPanel && bcPanel.querySelector('#__udb_bc_progress_line');
     if (!el) return;
-    let text = _bcIdx + ' / ' + _bcQueue.length + ' gecheckt — ' + _bcResults.length + ' niet gevonden';
+    let text = _bcIdx + ' / ' + _bcQueue.length + ' gecheckt — ' + _bcFound.length + ' gevonden, ' + _bcResults.length + ' niet gevonden';
     if (_bcSkippedNames.length) text += ' — ' + _bcSkippedNames.length + ' naam/namen niet op userlogger (overgeslagen)';
     el.textContent = text;
   }
 
-  function _bcRenderResults() {
-    const listEl = bcPanel && bcPanel.querySelector('#__udb_bc_results_list');
-    if (!listEl) return;
-    if (!_bcResults.length) { listEl.innerHTML = '<div class="__udb_empty_sm">Nog niets gevonden.</div>'; return; }
-    listEl.innerHTML = _bcResults.slice().reverse().map(function(r) {
+  // Thousands of hits used to rebuild every row on every hit — render through the shared
+  // paged list (PAGE rows, "Meer laden" / scroll for more), throttled to one re-render per
+  // 500ms while a check is running. Export always uses all results, not just loaded rows.
+  let _bcRenderTimer = null;
+  function _bcScheduleRenderResults() {
+    if (_bcRenderTimer) return;
+    _bcRenderTimer = setTimeout(function() { _bcRenderTimer = null; _bcRenderResults(true); }, 500);
+  }
+
+  const _bcState = {
+    items: [], shown: 0,
+    row: function(r) {
       return '<div class="__udb_bc_row">'
         + '<div class="__udb_bc_row_info">'
         + '<span class="__udb_bc_row_id">#' + r.id + '</span>'
@@ -1904,7 +1981,98 @@
         + '</div>'
         + '<button class="__udb_ac_btn __udb_bc_open_btn" data-id="' + r.id + '" title="Stuur GetExtendedProfile met b:true — opent het profiel in-game">' + _ICON_PERSON + ' Open profile</button>'
         + '</div>';
-    }).join('');
+    },
+  };
+
+  // Same row look for both lists; "Open profile" works in either.
+  const _bcFoundState = { items: [], shown: 0, row: _bcState.row };
+
+  function _bcRenderOne(listEl, state, items, emptyText, keepShown) {
+    if (!listEl) return;
+    if (!items.length) {
+      state.items = []; state.shown = 0;
+      listEl.innerHTML = '<div class="__udb_empty_sm">' + emptyText + '</div>';
+      return;
+    }
+    _renderPaged(listEl, state, items.slice().reverse(), keepShown === true);
+  }
+
+  function _bcRenderResults(keepShown) {
+    if (!bcPanel) return;
+    const fh = bcPanel.querySelector('#__udb_bc_found_hdr');
+    if (fh) fh.textContent = 'Gevonden (' + _bcFound.length + ')';
+    const nh = bcPanel.querySelector('#__udb_bc_results_hdr');
+    if (nh) nh.textContent = 'Niet gevonden (' + _bcResults.length + ') — ' + _bcMaxAttempts + '/' + _bcMaxAttempts + ' gemist';
+    _bcRenderOne(bcPanel.querySelector('#__udb_bc_found_list'), _bcFoundState, _bcFound, 'Nog niemand gevonden.', keepShown);
+    _bcRenderOne(bcPanel.querySelector('#__udb_bc_results_list'), _bcState, _bcResults, 'Nog niets gevonden.', keepShown);
+  }
+
+  // Only entries with a known name are useful for accounts.databin.uk's "Gebanned" bulk
+  // import (it matches by username, not id) — ids-mode results have no name at all (never
+  // looked up), so those get counted separately instead of silently dropped with no
+  // explanation.
+  function _bcExportNames() {
+    const named = _bcResults.filter(function(r) { return r.name; });
+    if (!named.length) {
+      _bcSetStatus(_bcResults.length
+        ? 'Geen van deze resultaten heeft een naam (IDs-modus checkt alleen op id) — niets te exporteren.'
+        : 'Nog geen resultaten om te exporteren.');
+      return;
+    }
+    const text = named.map(function(r) { return r.name; }).join('\n');
+    const filename = 'gheloo-gebanned-' + new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-') + '.txt';
+    const skipped = _bcResults.length - named.length;
+    const skipNote = skipped ? ' (' + skipped + ' zonder naam overgeslagen)' : '';
+
+    // Clipboard first — accounts.databin.uk's import is a paste box, so this alone is
+    // usually enough. Best-effort: may be refused without focus/permission.
+    let copied = false;
+    const clip = navigator.clipboard && navigator.clipboard.writeText
+      ? navigator.clipboard.writeText(text).then(function() { copied = true; }, function() {})
+      : Promise.resolve();
+
+    // A direct <a download> click from this page's JS gets silently swallowed on the
+    // hotel page (see logger.js export) — open a blob tab with a Download button instead.
+    const textBlobUrl = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
+    const pageHtml =
+      '<!doctype html><html><head><title>' + _esc(filename) + '</title><meta charset="utf-8"><style>' +
+      'body{background:#12131A;color:#eceefb;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;margin:0;padding:24px;display:flex;flex-direction:column;align-items:center;gap:16px}' +
+      'a.dl{background:#A6B0FF;color:#0A0B10;font-weight:700;padding:10px 22px;border-radius:8px;text-decoration:none;font-size:14px}' +
+      'a.dl:hover,button.cp:hover{filter:brightness(1.08)}' +
+      '.actions{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}' +
+      'button.cp{background:#7CE0B0;color:#0A0B10;font:inherit;font-weight:700;padding:10px 22px;border:0;border-radius:8px;font-size:14px;cursor:pointer}' +
+      'pre{width:90%;max-height:70vh;overflow:auto;background:#0A0B10;border:1px solid #23252f;border-radius:8px;padding:12px;font-size:12px;white-space:pre-wrap;word-break:break-all;margin:0}' +
+      '</style></head><body>' +
+      '<div class="actions">' +
+      '<button class="cp" id="cp" type="button">&#128203; Zet op klembord</button>' +
+      '<a class="dl" href="' + textBlobUrl + '" download="' + _esc(filename) + '">&#8681; Download ' + _esc(filename) + '</a>' +
+      '</div>' +
+      '<div>' + named.length + ' naam/namen' + _esc(skipNote) + ' — plak op accounts.databin.uk → Gebanned → Importeer lijst.</div>' +
+      '<pre id="names">' + _esc(text) + '</pre>' +
+      '<script>' +
+      'document.getElementById("cp").addEventListener("click",function(){' +
+      'var b=this,t=document.getElementById("names").textContent;' +
+      'function ok(){b.textContent="\\u2713 Gekopieerd";setTimeout(function(){b.innerHTML="&#128203; Zet op klembord"},2000)}' +
+      'function fb(){var a=document.createElement("textarea");a.value=t;document.body.appendChild(a);a.select();' +
+      'try{document.execCommand("copy");ok()}catch(e){b.textContent="Kopi\\u00EBren mislukt"}a.remove()}' +
+      'if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(t).then(ok,fb)}else{fb()}' +
+      '});' +
+      '<\/script>' +
+      '</body></html>';
+    const pageUrl = URL.createObjectURL(new Blob([pageHtml], { type: 'text/html' }));
+    const win = window.open(pageUrl, '_blank');
+    // Only the page URL gets revoked — the .txt blob stays alive so the Download button
+    // in that tab keeps working however long it stays open (it's tiny).
+    setTimeout(function() { URL.revokeObjectURL(pageUrl); }, 60000);
+
+    clip.then(function() {
+      const how = [];
+      if (win) how.push('geopend in nieuw tabblad');
+      if (copied) how.push('gekopieerd naar klembord');
+      _bcSetStatus(how.length
+        ? named.length + ' naam/namen ' + how.join(' en ') + skipNote + ' — plak op accounts.databin.uk → Gebanned → Importeer lijst.'
+        : 'Export geblokkeerd (pop-up geblokkeerd en klembord geweigerd) — sta pop-ups toe voor leet.city en probeer opnieuw.');
+    });
   }
 
   function _bcUpdateButtons() {
@@ -1913,7 +2081,7 @@
   }
 
   function _bcStart(queue) {
-    if (queue) { _bcQueue = queue; _bcIdx = 0; _bcResults = []; }
+    if (queue) { _bcQueue = queue; _bcIdx = 0; _bcResults = []; _bcFound = []; }
     if (!_bcQueue.length) return;
     _bcActive = true;
     _bcUpdateButtons();
@@ -1933,6 +2101,7 @@
     _bcQueue = [];
     _bcIdx = 0;
     _bcResults = [];
+    _bcFound = [];
     _bcSkippedNames = [];
     if (!bcPanel) return;
     bcPanel.querySelector('#__udb_bc_form').style.display = 'flex';
@@ -1972,8 +2141,15 @@
       + '<button class="__udb_range_pause" id="__udb_bc_pause_btn">Pauzeer</button>'
       + '<button class="__udb_range_cancel" id="__udb_bc_cancel_btn">Afbreken</button>'
       + '</div>'
-      + '<div class="__udb_bc_results_hdr" id="__udb_bc_results_hdr">Niet gevonden (' + _bcMaxAttempts + '/' + _bcMaxAttempts + ' gemist)</div>'
-      + '<div id="__udb_bc_results_list"></div>'
+      + '<div class="__udb_bc_results_hdr_row">'
+      + '<div class="__udb_bc_results_hdr __udb_bc_found_hdr" id="__udb_bc_found_hdr">Gevonden (0)</div>'
+      + '</div>'
+      + '<div id="__udb_bc_found_list" class="__udb_bc_list"></div>'
+      + '<div class="__udb_bc_results_hdr_row">'
+      + '<div class="__udb_bc_results_hdr" id="__udb_bc_results_hdr">Niet gevonden (0) — ' + _bcMaxAttempts + '/' + _bcMaxAttempts + ' gemist</div>'
+      + '<button class="__udb_ac_btn" id="__udb_bc_export_btn" title="Download de namen hieronder als .txt — plak die lijst op accounts.databin.uk om ze allemaal op gebanned te zetten">' + _ICON_BAN + ' Exporteer namen</button>'
+      + '</div>'
+      + '<div id="__udb_bc_results_list" class="__udb_bc_list"></div>'
       + '</div>'
       + '</div>';
     document.body.appendChild(bcPanel);
@@ -2064,6 +2240,13 @@
       _bcStart(null);
     });
     bcPanel.querySelector('#__udb_bc_cancel_btn').addEventListener('click', function() { _bcCancel(); });
+    bcPanel.querySelector('#__udb_bc_export_btn').addEventListener('click', function() { _bcExportNames(); });
+    _wirePaged(bcPanel.querySelector('#__udb_bc_results_list'), _bcState);
+    _wirePaged(bcPanel.querySelector('#__udb_bc_found_list'), _bcFoundState);
+    bcPanel.querySelector('#__udb_bc_found_list').addEventListener('click', function(e) {
+      const btn = e.target.closest('.__udb_bc_open_btn');
+      if (btn) _profileCheck(parseInt(btn.dataset.id, 10));
+    });
     bcPanel.querySelector('#__udb_bc_results_list').addEventListener('click', function(e) {
       const btn = e.target.closest('.__udb_bc_open_btn');
       if (!btn) return;
@@ -2108,31 +2291,57 @@
 
   // core/supabase.js calls this right after a successful upsert so an already-open
   // panel reflects new/changed users immediately instead of needing a manual reload.
+  // Batches arrive up to every 100ms with up to 200 rows each (ban checker / id scan),
+  // and _all can be 30k+ users. A per-row findIndex+splice+unshift was O(rows × N) and
+  // froze the game during big ban checks — this does one O(N) pass per batch instead.
   window.__udb_onUsersUpserted = function(rows) {
     if (!_loaded || !rows || !rows.length) return;
+    const ids = new Set(rows.map(function(r) { return r.id; }));
+    const existing = new Map();
+    const rest = [];
+    for (let i = 0; i < _all.length; i++) {
+      const u = _all[i];
+      if (ids.has(u.id)) existing.set(u.id, u); else rest.push(u);
+    }
+    // Later rows end up on top — same order the old one-by-one unshift produced.
+    const front = [];
+    const seen = new Set();
     let selectedChanged = false;
-    rows.forEach(function(row) {
-      const idx = _all.findIndex(function(u) { return u.id === row.id; });
-      if (idx !== -1) {
+    for (let i = rows.length - 1; i >= 0; i--) {
+      const row = rows[i];
+      if (seen.has(row.id)) continue;
+      seen.add(row.id);
+      const ex = existing.get(row.id);
+      if (ex) {
         // Already in the list — merge and bump to the front too, or it'd sit stuck at
         // its old load-time position even though it's now the most recently touched.
-        const merged = Object.assign({}, _all[idx], row);
-        _all.splice(idx, 1);
-        _all.unshift(merged);
+        front.push(Object.assign({}, ex, row));
       } else if (_showAll || row.last_room_id) {
         // A brand-new row from a group/profile source shouldn't appear in the
         // room-only default view — matches what a fresh _loadUsers() would show.
-        _all.unshift(row);
+        front.push(row);
       }
       if (row.id === _selId) selectedChanged = true;
-    });
-    if (panel && panel.style.display !== 'none') _applyFilters();
-    _renderNameChanges();
+    }
+    _all = front.concat(rest);
+    _scheduleLiveRender();
     // Currently-open profile (avatar, previous outfits, ...) needs a live refresh too —
     // otherwise an outfit change while you're looking at someone's page goes unnoticed
     // until you click away and back.
     if (selectedChanged) _showUser(_selId);
   };
+
+  // Coalesce live re-renders to at most one per second, and skip hidden panels entirely
+  // (opening the name-changes panel already renders it fresh).
+  let _liveRenderTimer = null;
+  function _scheduleLiveRender() {
+    if (_liveRenderTimer) return;
+    _liveRenderTimer = setTimeout(function() {
+      _liveRenderTimer = null;
+      if (panel && panel.style.display !== 'none') _applyFilters(true);
+      if (ncPanel && ncPanel.style.display !== 'none') _renderNameChanges(true);
+    }, 1000);
+  }
 
   function init() {
     buildPanel();
