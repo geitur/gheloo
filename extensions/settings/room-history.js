@@ -11,7 +11,8 @@
   let _renderFn = null;
 
   window.onPacket('GetGuestRoomResult', function(p) {
-    if (!p.parsed || !p.parsed.room) return;
+    // Replies to plain info requests (navigator, teleport counter) aren't a visit
+    if (!p.parsed || !p.parsed.room || !p.parsed.entered) return;
     const room = p.parsed.room;
     if (!room.flatId) return;
     const now = Date.now();

@@ -27,4 +27,22 @@
       window.postMessage({ type: '__ghk_rv_bundle', ok: !!(response && response.ok), error: response && response.error, diag: response && response.diag }, '*');
     });
   });
+
+  // Room Clone blueprints live in chrome.storage.local, not localStorage, so a room
+  // captured on one hotel (e.g. habblet.city) is visible when applying on another
+  // (e.g. leet.city) — localStorage is per-origin and can't cross that boundary, but
+  // extension storage is shared across every content script of this extension on every
+  // host. room-clone.js runs in the MAIN world (no chrome.* access), so it asks here and
+  // this relays. reqId round-trips a single get/set so overlapping calls don't mix up.
+  window.addEventListener('message', function(e) {
+    if (e.source !== window || !e.data) return;
+    if (e.data.type === '__ghk_rc_bp_get') {
+      var reqId = e.data.reqId;
+      chrome.storage.local.get(['__ghk_rc_blueprints'], function(r) {
+        window.postMessage({ type: '__ghk_rc_bp_result', reqId: reqId, blueprints: (r && r.__ghk_rc_blueprints) || null }, '*');
+      });
+    } else if (e.data.type === '__ghk_rc_bp_set') {
+      chrome.storage.local.set({ __ghk_rc_blueprints: e.data.blueprints || [] });
+    }
+  });
 })();

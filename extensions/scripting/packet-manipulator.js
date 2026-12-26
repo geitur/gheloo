@@ -72,9 +72,15 @@
     const view = new DataView(bytes.buffer);
     let changed = false;
     for (let i = 6; i + 4 <= bytes.length; i++) {
-      if (view.getInt32(i) === value) { view.setInt32(i, replacement); changed = true; }
+      if (view.getInt32(i) === value) { view.setInt32(i, replacement); changed = true; i += 3; } // don't match inside the new value
     }
     return changed ? bytes.buffer : null;
+  }
+
+  // Packet strings are handled here as one character per byte, but the hotel sends UTF-8:
+  // turn what the user typed into the same form, or "é" never matches.
+  function _toByteString(s) {
+    return Array.from(new TextEncoder().encode(String(s == null ? '' : s)), function(b) { return String.fromCharCode(b); }).join('');
   }
 
   function _encodeString(str) {
@@ -177,7 +183,7 @@
           if (newBuf) { buffer = newBuf; setStatus('Integer vervangen in ' + dirLabel + ' #' + logId); }
         }
       } else if (rule.type === 'replace_string' || rule.type === 'replace_substring') {
-        const newBuf = _replaceAllStrings(buffer, rule.value, rule.replacement, rule.type === 'replace_string');
+        const newBuf = _replaceAllStrings(buffer, _toByteString(rule.value), _toByteString(rule.replacement), rule.type === 'replace_string');
         if (newBuf) { buffer = newBuf; setStatus('Tekst vervangen in ' + dirLabel + ' #' + logId); }
       }
     }

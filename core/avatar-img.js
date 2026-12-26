@@ -24,6 +24,7 @@
   var CACHE_MAX = 500;
   var CONCURRENCY = 3;
   var RENDER_TIMEOUT = 15000;
+  var SETTLE_MS = 120;                   // pause after parts land, before the final render
 
   var _cache = new Map();   // key -> dataURL string, or in-flight Promise<string>
   var _queue = [];
@@ -101,14 +102,27 @@
       if (probe) { try { probe.dispose(); } catch (_) {} }
 
       // Slow path: request with a listener that fires once the parts land.
+      // resetFigure can fire while some libraries of this look are still missing (another
+      // figure's download finishing first). Only render once the image is no longer a
+      // placeholder, otherwise keep listening; then render twice with a short pause and keep
+      // the second, so textures that landed a moment later are in it too.
       var settled = false;
       var listener = {
         disposed: false,
         dispose: function () { this.disposed = true; },
         resetFigure: function () {
           if (settled) return;
+          var chk = nitro.avatar.createAvatarImage(figure, SCALE_LARGE, o.gender);
+          var ready = !!chk && !chk.isPlaceholder();
+          if (chk) { try { chk.dispose(); } catch (_) {} }
+          if (!ready) { nitro.avatar.createAvatarImage(figure, SCALE_LARGE, o.gender, listener); return; }
           settled = true;
-          try { resolve(_cropFromReady(nitro, figure, o)); } catch (e) { reject(e); }
+          setTimeout(function () {
+            try { _cropFromReady(nitro, figure, o); } catch (_) {}
+            setTimeout(function () {
+              try { resolve(_cropFromReady(nitro, figure, o)); } catch (e) { reject(e); }
+            }, SETTLE_MS);
+          }, SETTLE_MS);
         }
       };
       nitro.avatar.createAvatarImage(figure, SCALE_LARGE, o.gender, listener);

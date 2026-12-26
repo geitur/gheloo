@@ -13,29 +13,30 @@
   window.PacketParsers.IN.Shout   = parseChatLike;
   window.PacketParsers.IN.Whisper = parseChatLike;
 
-  // UserUpdate: count, then per entity: index, x, y, z(str), headFacing, bodyFacing, action
+  // UserUpdate: count, then per entity: index, x, y, z(str), headDir, bodyDir, action. One packet
+  // often carries several entities: `updates` has them all, the top-level fields are the first one.
   window.PacketParsers.IN.UserUpdate = raw => {
     const r = window.makeReader(raw); if (!r) return null;
     const count   = r.int();
-    const index   = r.int();
-    const x       = r.int();
-    const y       = r.int();
-    const z       = parseFloat(r.str());
-    const headDir = r.int();
-    const bodyDir = r.int();
-    const action  = r.str();
-    return { count, index, x, y, z, headDir, bodyDir, action };
+    const updates = [];
+    for (let i = 0; i < count; i++) {
+      updates.push({
+        index: r.int(), x: r.int(), y: r.int(), z: parseFloat(r.str()),
+        headDir: r.int(), bodyDir: r.int(), action: r.str(),
+      });
+    }
+    return Object.assign({ count }, updates[0], { updates });
   };
 
-  // UserChange: index, figure, gender, motto, userId
+  // UserChange: index, figure, gender, motto, achievementScore, then banner/frame/trail/aura/colour
   window.PacketParsers.IN.UserChange = raw => {
     const r = window.makeReader(raw); if (!r) return null;
     const index  = r.int();
     const figure = r.str();
     const gender = r.str();
     const motto  = r.str();
-    const id     = r.int();
-    return { index, figure, gender, motto, id };
+    const achievementScore = r.int();
+    return { index, figure, gender, motto, achievementScore };
   };
 
   // ExtendedProfile: id, name, figure, motto, then unmapped fields (join date text,
@@ -49,59 +50,33 @@
     return { id, name, figure, motto };
   };
 
-  // GuildMembers: unmapped int, group name (own length prefix — often empty, but a real
-  // string field, not a fixed-width short as an earlier version of this parser assumed),
-  // unmapped int, badge code, unmapped int, then a page-count int that reliably drives
-  // the {id,name,figure,joinDate,rank} loop. Byte-verified against three real raw-hex
-  // captures (14-member small group, 16047-member group, and a group with a populated
-  // "Bunny" group-name field) — every field lined up exactly, loop consumed precisely to
-  // the trailing unmapped bytes in all three. Badge code still gets a defensive resync
-  // (tries a few byte offsets, validated by whether the resulting pageCount looks sane —
-  // NOT by printability, since badge codes can contain non-ASCII bytes) as a safety net,
-  // though with the group-name field now accounted for it landed correctly on the first
-  // try in all three captures.
+  // GuildMembers: groupId, title, roomId, badge, totalMembers, count, then per member
+  // rank, id, name, figure, joinDate; then admin, pageSize, pageIndex, level, query.
   window.PacketParsers.IN.GuildMembers = raw => {
     const r = window.makeReader(raw); if (!r) return null;
     try {
-      r.int();                        // unmapped
-      r.str();                        // group name (can be empty)
-      r.int();                        // unmapped
-
-      let badgeStartIdx = null;
-      for (let skip = 0; skip <= 4 && badgeStartIdx === null; skip++) {
-        const idx = r.getReadIndex();
-        try {
-          r.str();                    // candidate badge code
-          r.int();                    // unmapped
-          const candidatePageCount = r.int();
-          if (candidatePageCount > 0 && candidatePageCount <= 500) { badgeStartIdx = idx; break; }
-        } catch (_e) { /* out of range at this offset — keep resyncing */ }
-        r.setReadIndex(idx + 1);
-      }
-      if (badgeStartIdx === null) return null;
-      r.setReadIndex(badgeStartIdx);
-
-      r.str();                        // badge code
-      r.int();                        // unmapped
-      const pageCount = r.int();
-      r.int();                        // unmapped (page index?)
+      const groupId      = r.int();
+      const groupName    = r.str();
+      const roomId       = r.int();
+      const badge        = r.str();
+      const totalMembers = r.int();
+      const count        = r.int();
       const members = [];
-      for (let i = 0; i < pageCount; i++) {
+      for (let i = 0; i < count; i++) {
+        const rank     = r.int();
         const id       = r.int();
         const name     = r.str();
         const figure   = r.str();
         const joinDate = r.str();
-        const rank     = r.int();
         members.push({ id, name, figure, joinDate, rank });
       }
-      return { members };
+      const isAdmin = r.bool(), pageSize = r.int(), pageIndex = r.int(), level = r.int(), query = r.str();
+      return { groupId, groupName, roomId, badge, totalMembers, members, isAdmin, pageSize, pageIndex, level, query };
     } catch (e) { return null; }
   };
 
-  // RelationshipStatusInfo: subjectId, then N categories (best friends / enemies / etc,
-  // exact category meaning unmapped), each as {categoryId, memberCount, member[]} — confirmed
-  // against a live capture: header counts (2 categories, 1 member each) matched the entries
-  // that followed exactly, token for token.
+  // RelationshipStatusInfo: subjectId, then per category {type, friendCount, id, name, figure}.
+  // friendCount is only a number to show: every category carries exactly ONE (random) friend.
   window.PacketParsers.IN.RelationshipStatusInfo = raw => {
     const r = window.makeReader(raw); if (!r) return null;
     try {
@@ -110,13 +85,11 @@
       const users = [];
       for (let c = 0; c < categoryCount; c++) {
         const categoryId  = r.int();
-        const memberCount = r.int();
-        for (let i = 0; i < memberCount; i++) {
-          const id     = r.int();
-          const name   = r.str();
-          const figure = r.str();
-          users.push({ id, name, figure, categoryId });
-        }
+        const friendCount = r.int();
+        const id     = r.int();
+        const name   = r.str();
+        const figure = r.str();
+        if (id > 0 && name) users.push({ id, name, figure, categoryId, friendCount });
       }
       return { subjectId, users };
     } catch (e) { return null; }
@@ -137,7 +110,7 @@
   // UserTyping: userIndex, isTyping
   window.PacketParsers.IN.UserTyping = raw => {
     const r = window.makeReader(raw); if (!r) return null;
-    return { userIndex: r.int(), isTyping: r.bool() };
+    return { userIndex: r.int(), isTyping: r.int() === 1 }; // int, not bool (client's own parser)
   };
 
   // RoomReady: roomType(str), roomId(int)
@@ -147,60 +120,59 @@
   };
 
   function parseHNavigatorRoom(r) {
-    const flatId       = r.int();
-    const roomName     = r.str();
-    const ownerId      = r.int();
-    const ownerName    = r.str();
-    const doorMode     = r.int();
-    const userCount    = r.int();
-    const maxUserCount = r.int();
-    const base = { flatId, roomName, ownerId, ownerName, doorMode, userCount, maxUserCount };
-    try {
-      r.int(); r.int(); r.int(); // extra ints in this hotel's protocol (not in G-Earth Java reference)
-      const description  = r.str();
-      const score        = r.int();
-      const ranking      = r.int();
-      r.bool();                  // extra bool in this hotel's protocol
-      const categoryId   = r.int();
-      const tagCount     = r.int();
-      const tags = [];
-      for (let i = 0; i < tagCount; i++) tags.push(r.str());
-      try {
-        const showOwner = !!r.int();
-        const allowPets = !!r.int();
-        return { ...base, description, score, ranking, categoryId, tags, showOwner, allowPets };
-      } catch(_) {}
-      return { ...base, description, score, ranking, categoryId, tags };
-    } catch(_) { return base; }
+    const room = {
+      flatId: r.int(), roomName: r.str(), ownerId: r.int(), ownerName: r.str(),
+      doorMode: r.int(), userCount: r.int(), maxUserCount: r.int(), description: r.str(),
+      tradeMode: r.int(), score: r.int(), ranking: r.int(), categoryId: r.int(), tags: [],
+    };
+    const tagCount = r.int();
+    for (let i = 0; i < tagCount; i++) room.tags.push(r.str());
+    const flags = r.int();
+    if (flags & 1) room.officialRoomPicRef = r.str();
+    if (flags & 2) { room.groupId = r.int(); room.groupName = r.str(); room.groupBadge = r.str(); }
+    if (flags & 4) { room.adName = r.str(); room.adDescription = r.str(); room.adExpiresIn = r.int(); }
+    room.showOwner = !!(flags & 8);
+    room.allowPets = !!(flags & 16);
+    return room;
   }
 
-  // GetGuestRoomResult: bool(entered), HNavigatorRoom
+  // GetGuestRoomResult: entered, room, forward, staffPick, isGroupMember, allMuted, mute/kick/ban
+  // settings, canMute, chat settings
   window.PacketParsers.IN.GetGuestRoomResult = raw => {
     const r = window.makeReader(raw); if (!r) return null;
     try {
       const entered = r.bool();
       const room = parseHNavigatorRoom(r);
-      return { entered, room };
+      const res = { entered, room };
+      try {
+        res.roomForward   = r.bool();
+        res.staffPick     = r.bool();
+        res.isGroupMember = r.bool();
+        res.allMuted      = r.bool();
+        res.moderation    = { whoCanMute: r.int(), whoCanKick: r.int(), whoCanBan: r.int() };
+        res.canMute       = r.bool();
+        res.chat          = { mode: r.int(), weight: r.int(), speed: r.int(), distance: r.int(), protection: r.int() };
+      } catch(_) { /* the room itself is what matters */ }
+      return res;
     } catch(e) { return null; }
   };
 
-  // NavigatorSearchResultBlocks: str(searchCode), int(?), int(blockCount), per block: int(?), int(viewMode), int(roomCount), rooms[]
+  // NavigatorSearchResultBlocks: searchCode, data, blockCount, then per block:
+  // code, data, action, closed, viewMode, roomCount, rooms[]
   window.PacketParsers.IN.NavigatorSearchResultBlocks = raw => {
     const r = window.makeReader(raw); if (!r) return null;
     try {
-      const searchCode  = r.str();
-      r.int();                      // unknown
-      const blockCount  = r.int();
+      const searchCode = r.str();
+      const data       = r.str();
+      const blockCount = r.int();
       const blocks = [];
       for (let b = 0; b < blockCount; b++) {
-        r.int();                    // unknown per-block int
-        const viewMode    = r.int();
-        const roomCount   = r.int();
-        const rooms = [];
-        for (let i = 0; i < roomCount; i++) rooms.push(parseHNavigatorRoom(r));
-        blocks.push({ searchCode, viewMode, rooms });
+        const block = { searchCode: r.str(), data: r.str(), action: r.int(), closed: r.bool(), viewMode: r.int(), rooms: [] };
+        const roomCount = r.int();
+        for (let i = 0; i < roomCount; i++) block.rooms.push(parseHNavigatorRoom(r));
+        blocks.push(block);
       }
-      return { searchCode, blockCount, blocks };
+      return { searchCode, data, blockCount, blocks };
     } catch(e) { return null; }
   };
 
@@ -231,10 +203,11 @@
     return { text: r.str(), bubbleStyle: r.int() };
   };
 
-  // Whisper OUT: {s:"recipientName"}{s:"text"}{i:bubbleStyle}
+  // Whisper OUT: {s:"recipientName text"}{i:bubbleStyle} — name and text share one string
   window.PacketParsers.OUT.Whisper = raw => {
     const r = window.makeReader(raw); if (!r) return null;
-    return { recipient: r.str(), text: r.str(), bubbleStyle: r.int() };
+    const m = /^(\S*)\s?([\s\S]*)$/.exec(r.str());
+    return { recipient: m[1], text: m[2], bubbleStyle: r.int() };
   };
 
   // MoveAvatar OUT: {i:x}{i:y}
@@ -255,35 +228,77 @@
     return { gender: r.str(), figure: r.str() };
   };
 
-  // Parses floor item stuff data — ported from C# ObjectsParser.ParseItemData
-  // unique flag (dataTypeRaw & 0x100) is handled by caller, NOT here
+  // Parses the body of an item's stuff data. `type` is the low byte of dataTypeRaw; the unique
+  // flag (dataTypeRaw & 0x100) is handled by the caller, NOT here.
   function parseItemData(r, type) {
+    const category = type;
     switch (type) {
-      case 0: return { state: r.str() };
-      case 1: { const c=r.int(); const m={}; for(let j=0;j<c;j++){const k=r.str();m[k]=r.str();} return {map:m}; }
-      case 2: { const c=r.int(); const a=[]; for(let j=0;j<c;j++) a.push(r.str()); return {array:a}; }
-      case 3: return { state: r.str() };
-      case 4: return { state: r.str() };
-      case 5: { const c=r.int(); const a=[]; for(let j=0;j<c;j++) a.push(r.int()); return {intArray:a}; }
+      case 0: return { category, state: r.str() };
+      case 1: {
+        const c=r.int(); const m={}; for(let j=0;j<c;j++){const k=r.str();m[k]=r.str();}
+        return m.state === undefined ? { category, map:m } : { category, map:m, state:m.state };
+      }
+      case 2: { const c=r.int(); const a=[]; for(let j=0;j<c;j++) a.push(r.str()); return { category, array:a }; }
+      case 3: return { category, state: r.str(), result: r.int() }; // vote counter
+      case 4: return { category }; // empty: nothing on the wire
+      case 5: { const c=r.int(); const a=[]; for(let j=0;j<c;j++) a.push(r.int()); return { category, intArray:a }; }
       case 6: {
-        const state=r.str(); r.str(); r.int(); r.str(); r.str(); r.int(); r.int();
+        // Scorebord: titel en instellingen zijn nodig om het bord te openen (OUT 417, zie lm-bridge.js)
+        const state=r.str(); const highscore={title:r.str(),varId:r.int(),col1:r.str(),col2:r.str(),i1:r.int(),i2:r.int()};
         const ec=r.int(); const scores=[];
         for(let j=0;j<ec;j++){const pts=r.long();const nc=r.int();const users=[];for(let k=0;k<nc;k++) users.push(r.str());scores.push({pts,users});}
-        return {state, scores};
+        return { category, state, scores, highscore };
       }
-      case 7: { const state=r.str(); const hits=r.int(); const target=r.int(); return {crackableState:state,hits,target}; }
-      default: return {};
+      case 7: { const state=r.str(); const hits=r.int(); const target=r.int(); return { category, crackableState:state, hits, target }; }
+      default: return { category };
     }
   }
+
+  // Reads dataTypeRaw + body + the optional unique edition pair
+  function parseStuff(r) {
+    const dataTypeRaw = r.int();
+    const stuff = parseItemData(r, dataTypeRaw & 0xFF);
+    if (dataTypeRaw & 0x100) { stuff.uniqueSerial = r.int(); stuff.uniqueSerialSize = r.int(); }
+    return stuff;
+  }
+
+  // Inverse of parseStuff: rebuilds the {i:..}{s:".."} expression, so a hidden item can be put
+  // back (or a preview shown) with its real contents. Also takes inventory stuff ({category, data}).
+  window.stuffToExpr = function(stuff) {
+    const q = v => '{s:"' + String(v == null ? '' : v).replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"}';
+    const n = v => '{i:' + (parseInt(v, 10) || 0) + '}';
+    const list = (a, f) => n(a.length) + a.map(f).join('');
+    const src = stuff || {}, d = src.data || src;
+    let cat = src.category || 0, body;
+    if (cat === 1 && d.map) body = list(Object.keys(d.map), k => q(k) + q(d.map[k]));
+    else if (cat === 2 && d.array) body = list(d.array, q);
+    else if (cat === 3) body = q(d.state) + n(d.result);
+    else if (cat === 4) body = '';
+    else if (cat === 5 && d.intArray) body = list(d.intArray, n);
+    else if (cat === 6 && d.highscore) {
+      const h = d.highscore;
+      body = q(d.state) + q(h.title) + n(h.varId) + q(h.col1) + q(h.col2) + n(h.i1) + n(h.i2)
+        + list(d.scores || [], e => '{l:' + e.pts + '}' + list(e.users, q));
+    }
+    else if (cat === 7) body = q(d.crackableState) + n(d.hits) + n(d.target);
+    else { cat = 0; body = q(d.state == null ? '0' : d.state); }
+    const unique = src.uniqueSerial !== undefined;
+    return n(unique ? cat | 0x100 : cat) + body + (unique ? n(src.uniqueSerial) + n(src.uniqueSerialSize) : '');
+  };
 
   function parseHEntity(r) {
     const id            = r.int();
     const name          = r.str();
     const motto         = r.str();
     const figure        = r.str();
-    // Extra int added by a Leet update on 2026-12-18 (seen as 0, probably the avatar frame).
-    // Without it every later field shifts, and every user after the first is garbage.
+    // Added by Leet updates on 2026-12-18 and ~12-21: banner, frame, trail and aura ids (0 when
+    // none) and the profile card colour ("#rrggbb" or ""). Order per the 2026-12-26 client.
+    // Without these every later field shifts, and every user after the first is garbage.
+    const banner        = r.int();
     const frame         = r.int();
+    const trail         = r.int();
+    const aura          = r.int();
+    const profileColor  = r.str();
     const index         = r.int();
     const x             = r.int();
     const y             = r.int();
@@ -305,42 +320,32 @@
       swimFigure       = r.str();
       achievementScore = r.int();
       isModerator      = r.bool();
-    } else if (entityType === 2) { // Pet — Nitro format
+    } else if (entityType === 2) { // Pet
       isPet   = true;
       type    = 4;
-      try {
-        petType = r.int();         // subType
-        r.int();                   // ownerId
-        r.str();                   // ownerName
-        r.int();                   // rarityLevel
-        r.bool();                  // hasRider
-        r.int(); r.int(); r.int(); // unknown x3
-      } catch(_) {}
-    } else if (entityType === 3) { // Public bot
+      petType = r.int();           // subType
+      r.int();                     // ownerId
+      r.str();                     // ownerName
+      r.int();                     // rarityLevel
+      // hasSaddle, isRiding, canBreed, canHarvest, canRevive, hasBreedingPermission
+      for (let b = 0; b < 6; b++) r.bool();
+      r.int();                     // level
+      r.str();                     // posture
+      r.bool();                    // isTransformed
+    } else if (entityType === 3) { // Public bot — no extra fields
       isBot = true;
       type  = 2;
-      try {
-        gender  = r.str();
-        r.int();                   // ownerId
-        r.str();                   // ownerName
-        botType = r.int();         // botType (e.g. 10)
-        const dataCount = r.int();
-        for (let s = 0; s < dataCount; s++) r.int();
-      } catch(_) {}
-    } else if (entityType === 4) { // Private bot
+    } else if (entityType === 4) { // Rentable bot
       isBot = true;
       type  = 2;
-      try {
-        gender  = r.str();
-        r.int();                   // ownerId
-        r.str();                   // ownerName
-        botType = r.int();         // bot type
-        r.int();                   // unknown
-        r.int(); r.int(); r.int(); r.int(); // 4 skill ints
-      } catch(_) {}
+      gender  = r.str();
+      r.int();                     // ownerId
+      r.str();                     // ownerName
+      botType = r.int();           // number of skills, each a short
+      for (let k = 0; k < botType; k++) r.short();
     }
 
-    return { id, index, name, motto, figure, frame, x, y, z, bodyDirection, type, entityType, gender, groupId, groupStatus, favoriteGroup, swimFigure, achievementScore, isModerator, botType, petType, isUser, isBot, isPet };
+    return { id, index, name, motto, figure, frame, banner, trail, aura, profileColor, x, y, z, bodyDirection, type, entityType, gender, groupId, groupStatus, favoriteGroup, swimFigure, achievementScore, isModerator, botType, petType, isUser, isBot, isPet };
   }
 
   // Users (IN): count then HEntity[]
@@ -354,6 +359,25 @@
     }
     return { count, users };
   };
+
+  // HighScoreData (IN 416): {i:itemId}{i:count} en dan per regel {s:naam}{s:waarde}. Geen user-ids:
+  // die zoekt lm-bridge.js erbij via Room.users en de userdatabase.
+  window.PacketParsers.IN.HighScoreData = raw => {
+    const r = window.makeReader(raw); if (!r) return null;
+    const itemId = r.int(), count = r.int(), entries = [];
+    for (let i = 0; i < count; i++) {
+      try { entries.push({ name: r.str(), value: r.str() }); }
+      catch(e) { console.error('[HighScoreData parser] regel', i, '/', count, 'failed:', e.message); break; }
+    }
+    return { itemId, count, entries };
+  };
+
+  // Laatst ontvangen inhoud per scorebord (itemId) — highscore-boards.js en lm-bridge.js lezen dit
+  window.Scoreboards = window.Scoreboards || {};
+  window.onPacket('HighScoreData', p => {
+    if (!p.parsed) return;
+    window.Scoreboards[p.parsed.itemId] = { itemId: p.parsed.itemId, entries: p.parsed.entries, updatedAt: Date.now(), roomId: window.Room && window.Room.id };
+  });
 
   // UserRemove (IN): index sent as string in Nitro protocol
   window.PacketParsers.IN.UserRemove = raw => {
@@ -376,17 +400,9 @@
         const z           = r.str();
         const sizeZ       = r.str();
         const extra       = r.int();
-        const dataTypeRaw = r.int();
-        const stuff       = parseItemData(r, dataTypeRaw & 0xFF);
-        // Unique edition number/size pair (flag 0x100) comes right after the stuff body,
-        // BEFORE expires/usagePolicy — confirmed byte-exact against a real capture of a
-        // known item (Hippo der Anubis (LTD), real in-game edition 277/500): the previous
-        // order (reading this pair AFTER expires/usagePolicy) was landing on the wrong
-        // bytes, producing a bogus uniqueSerial of -1 on every real LTD room item while
-        // corrupting expires/usagePolicy into nonsense too. Zero leftover bytes once
-        // reordered, and expires/usagePolicy come out sane (-1 / small enum) across every
-        // item in that capture, flagged or not.
-        if (dataTypeRaw & 0x100) { stuff.uniqueSerial=r.int(); stuff.uniqueSerialSize=r.int(); }
+        // Unique edition number/size pair (flag 0x100) comes right after the stuff body, BEFORE
+        // expires/usagePolicy — confirmed byte-exact on a real LTD capture; see parseStuff.
+        const stuff       = parseStuff(r);
         const expires     = r.int();
         const usagePolicy = r.int();
         const ownerId     = r.int();
@@ -414,9 +430,7 @@
     const z           = r.str();
     const sizeZ       = r.str();
     const extra       = r.int();
-    const dataTypeRaw = r.int();
-    const stuff       = parseItemData(r, dataTypeRaw & 0xFF);
-    if (dataTypeRaw & 0x100) { stuff.uniqueSerial=r.int(); stuff.uniqueSerialSize=r.int(); }
+    const stuff       = parseStuff(r);
     const expires     = r.int();
     const usagePolicy = r.int();
     const ownerId     = r.int();
@@ -560,61 +574,48 @@
     window.Room.floorThickness = p.parsed.floorThickness;
   });
 
+  // One marketplace furni: type 1 = floor item (classId + stuff data), 2 = wall item (classId +
+  // extra text), 3 = limited edition (classId, edition number, edition size).
+  function parseMarketFurni(r) {
+    const category = r.int();
+    const f = { category, classId: category >= 1 && category <= 3 ? r.int() : 0 };
+    if (category === 1) f.stuff = parseStuff(r);
+    else if (category === 2) f.extra = r.str();
+    else if (category === 3) { f.uniqueSerial = r.int(); f.uniqueSerialSize = r.int(); }
+    return f;
+  }
+
   // MarketPlaceOffers (IN, wireId 680): public marketplace listings, sent in response to
-  // GetMarketplaceOffers. Category 3 = multiple identical items grouped under one price;
-  // anything else (seen: 1) = a single item, whose price lives in a 2-byte field instead
-  // of int32. The final int of each record was originally logged as an unused "trailing
-  // flag" — a real capture (2026-09-02, category 1, "Paarse Machine (Rare)") proved it's
-  // actually the offer count: offerId 304381/price 15/avgPrice 72 decoded byte-for-byte
-  // against the native UI's own "Prijs: 15 BC (Gemiddeld: 72)", and that record's trailing
-  // int was 3 — exactly matching the native UI's "Aanbod: 3" for that same listing (every
-  // other record in the same capture had trailing=1, matching their own "Aanbod: 1"). The
-  // category-3 branch's separate count/cap fields are unconfirmed by any live capture and
-  // deliberately left untouched — no evidence they're wrong, so no reason to guess at them too.
+  // GetMarketplaceOffers: count, then per offer offerId, status, furni, price, minutes left,
+  // average price, number of offers; then the total number of results. For limited editions
+  // `count`/`cap` stay the edition number/size (that is what the readers of this packet expect).
   window.PacketParsers.IN.MarketPlaceOffers = raw => {
     const r = window.makeReader(raw); if (!r) return null;
     try {
       const total = r.int();
       const offers = [];
-      while (true) {
+      for (let i = 0; i < total; i++) {
         const offerId = r.int();
         const flag = r.int();
-        const category = r.int();
-        const classId = r.int();
-        if (category === 3) {
-          const count = r.int();
-          const cap = r.int();
-          const price = r.int();
-          r.int(); // always 0
-          const avgPrice = r.int();
-          r.int(); // trailing flag — unconfirmed for this branch, see comment above
-          offers.push({ offerId, flag, category, classId, count, cap, price, avgPrice });
-        } else {
-          r.int(); r.int(); // always 0, 0
-          const price = r.short();
-          r.int(); // always 0
-          const avgPrice = r.int();
-          const count = r.int(); // confirmed live: real offer count, not a discardable flag
-          offers.push({ offerId, flag, category, classId, count, cap: null, price, avgPrice });
-        }
-        if (offers.length >= total || offers.length > 500) break;
+        const furni = parseMarketFurni(r);
+        const price = r.int();
+        const minutesLeft = r.int();
+        const avgPrice = r.int();
+        const offerCount = r.int();
+        const ltd = furni.category === 3;
+        offers.push(Object.assign({ offerId, flag }, furni, {
+          count: ltd ? furni.uniqueSerial : offerCount, cap: ltd ? furni.uniqueSerialSize : null,
+          offerCount, price, avgPrice, minutesLeft,
+        }));
       }
-      return { total, offers };
+      const totalFound = r.remaining() >= 4 ? r.int() : total;
+      return { total, totalFound, offers };
     } catch(e) { console.error('[MarketPlaceOffers parser]', e); return null; }
   };
 
-  // MarketPlaceOwnOffers (IN 3884): YOUR OWN active/expired marketplace listings — distinct
-  // packet from MarketPlaceOffers above (that's the public browse list). No prior schema for
-  // this one; reverse-engineered from live captures diffed against each other and against
-  // known ground truth (a real account with 3 confirmed-expired listings that never auto-
-  // cleared + 1 confirmed-active one at ~47h remaining). Each entry is a fixed 34 bytes.
-  // `expiryField` is minutes remaining until the 48h listing window closes (confirmed: 2879
-  // matched an in-game "47 hours" display almost exactly) — once negative, the listing is
-  // dead and it keeps counting further negative for however long the ghost entry has sat
-  // uncleared, not a fixed field. `fieldA` is present but its meaning is NOT confirmed —
-  // values seen ranged from double digits to hundreds of millions across different capture
-  // sessions with no clean correlation to price/expiry, so it's exposed raw rather than
-  // guessed at.
+  // MarketPlaceOwnOffers (IN 3884): YOUR OWN marketplace listings: credits waiting, count, then per
+  // offer offerId, status, furni, price, minutes left (negative = expired that long ago), average
+  // price. `expiryField` is the minutes left, `fieldA` the furni class id (names kept for existing users).
   // Minutes -> "Xd Yh" (or "<1h" for anything under an hour) — used for expiryField below so
   // the Packet Logger's detail view shows something readable next to the raw minute count.
   function _formatDaysHours(mins) {
@@ -628,33 +629,40 @@
   window.PacketParsers.IN.MarketPlaceOwnOffers = raw => {
     const r = window.makeReader(raw); if (!r) return null;
     try {
-      r.int(); // unknown header int, always 0 in every capture seen
+      const creditsWaiting = r.int();
       const count = r.int();
       const offers = [];
       for (let i = 0; i < count; i++) {
         const offerId = r.int();
-        r.int(); // flag1, always 1 so far
-        r.int(); // flag2, always 1 so far
-        const fieldA = r.int(); // unconfirmed meaning
-        r.int(); // zero
-        r.int(); // zero
-        const price = r.short();
-        const expiryField = r.int(); // minutes remaining (negative = expired that many minutes ago)
-        r.int(); // reserved, always 0 so far
-        offers.push({ offerId, fieldA, price, expiryField, expiryLabel: _formatDaysHours(expiryField), expired: expiryField < 0 });
+        const status = r.int();
+        const furni = parseMarketFurni(r);
+        const price = r.int();
+        const expiryField = r.int();
+        const avgPrice = r.int();
+        offers.push(Object.assign({ offerId, status, fieldA: furni.classId }, furni,
+          { price, avgPrice, expiryField, expiryLabel: _formatDaysHours(expiryField), expired: expiryField < 0 }));
       }
-      return { count, offers };
+      return { creditsWaiting, count, offers };
     } catch(e) { console.error('[MarketPlaceOwnOffers parser]', e); return null; }
   };
 
-  // GetGuestRoomResult carries the real room name/owner (sent on room entry, not general
-  // navigator browsing) — RoomReady itself only has the numeric roomId, so this is the
-  // actual source for display info. Not gated on window.Room.id matching — this fires
-  // before RoomReady in the real entry sequence, so window.Room.id may still be stale.
+  // GetGuestRoomResult carries the real room name/owner; RoomReady only has the numeric roomId.
+  // It also answers info requests about OTHER rooms (teleport-counter, room info in the
+  // navigator), so only the room being entered or the current one may set the name. It can
+  // arrive before or after RoomReady.
+  let _enteredRoom = null;
+  function applyRoomInfo(room) {
+    window.Room.name = room.roomName;
+    window.Room.ownerName = room.ownerName;
+  }
   window.onPacket('GetGuestRoomResult', p => {
     if (!p.parsed || !p.parsed.room) return;
-    window.Room.name = p.parsed.room.roomName;
-    window.Room.ownerName = p.parsed.room.ownerName;
+    const room = p.parsed.room;
+    if (p.parsed.entered) _enteredRoom = room;
+    if (room.flatId === window.Room.id) applyRoomInfo(room);
+  });
+  window.onPacket('RoomReady', p => {
+    if (p.parsed && _enteredRoom && _enteredRoom.flatId === p.parsed.roomId) applyRoomInfo(_enteredRoom);
   });
 
   window.onPacket('Users', p => {
@@ -664,12 +672,14 @@
 
   window.onPacket('UserUpdate', p => {
     if (!p.parsed) return;
-    const u = window.Room.users[p.parsed.index];
-    if (u) {
-      u.x = p.parsed.x; u.y = p.parsed.y; u.z = p.parsed.z;
-      u.headDir = p.parsed.headDir; u.bodyDir = p.parsed.bodyDir;
-      u.action  = p.parsed.action;
-    }
+    p.parsed.updates.forEach(e => {
+      const u = window.Room.users[e.index];
+      if (u) {
+        u.x = e.x; u.y = e.y; u.z = e.z;
+        u.headDir = e.headDir; u.bodyDir = e.bodyDir;
+        u.action  = e.action;
+      }
+    });
   });
 
   window.onPacket('UserChange', p => {
@@ -679,6 +689,7 @@
       u.figure = p.parsed.figure;
       u.gender = p.parsed.gender;
       u.motto  = p.parsed.motto;
+      u.achievementScore = p.parsed.achievementScore;
     }
   });
 
@@ -720,11 +731,11 @@
       const z           = r.str();
       const sizeZ       = r.str();
       const extra       = r.int();
-      const dataTypeRaw = r.int();
-      const stuff       = parseItemData(r, dataTypeRaw & 0xFF);
+      const stuff       = parseStuff(r);
       const expires     = r.int();
       const usagePolicy = r.int();
       const ownerId     = r.int();
+      if (typeId < 0) r.str(); // identifier for negative kind
       return { id, typeId, x, y, z: parseFloat(z), sizeZ, extra, facing, stuff, expires, usagePolicy, ownerId };
     } catch(e) { return null; }
   };
@@ -732,66 +743,101 @@
     if (!p.parsed) return;
     const f = p.parsed;
     const existing = window.Room.floorItems[f.id];
+    if (!existing) {
+      const fd = window.FurniData.floor[f.typeId];
+      if (fd) { f.furniName = fd.name; f.furniDesc = fd.description; f.classname = fd.classname; }
+    }
     if (existing) { f.furniName = existing.furniName; f.furniDesc = existing.furniDesc; f.classname = existing.classname; f.ownerName = existing.ownerName; }
     window.Room.floorItems[f.id] = f;
   });
 
-  // SlideObjectBundle (IN, id 360 on this hotel — nitro-react's stock protocol uses a
-  // different id for the same event name, this hotel renumbers it): MULTIPLE floor items
-  // moved/rotated/changed height in one packet, e.g. setting several items to the same
-  // height at once, bulk-rotating a selection, or a stack sliding. Decoded from real raw hex
-  // captures: count(int), then per item: unknown(int, always seen as 1), oldX(int),
-  // oldY(int), newX(int), newY(int), oldZ(str), newZ(str), itemId(int), unknown(int, always
-  // seen as 0), facing(int). That last field was first assumed to be a constant (always 2 in
-  // an all-height-change capture) until a bulk-rotate capture showed it change (2 -> 0) with
-  // every other field identical — confirming it's the item's facing/direction, not a
-  // constant. Every field and byte offset verified directly against raw hex across 6 total
-  // records (4 height-only + 2 rotate-only), nothing left over in any of them.
+  // SlideObjectBundle: TWO different packets carry this name on this hotel.
+  //  360  = wired movements: count, then per entry a type: 0 = user move, 1 = furni move/rotate,
+  //         3 = user turns.
+  //  3207 = roller: old/new tile, the items on it, the roller's id and optionally one user.
+  // Both give items [{id, x, y, z, facing, oldX, oldY}] (no facing for a roller: it doesn't turn
+  // items) and users [{index, x, y, z}] or, for a turn, {index, headDir, bodyDir}.
   window.PacketParsers.IN.SlideObjectBundle = raw => {
     const r = window.makeReader(raw); if (!r) return null;
     try {
-      const count = r.int();
-      const items = [];
-      for (let i = 0; i < count; i++) {
-        r.int(); // unknown, always seen as 1
-        const oldX = r.int();
-        const oldY = r.int();
-        const newX = r.int();
-        const newY = r.int();
-        r.str(); // oldZ, unused — we only care where the item ends up
-        const newZ = r.str();
-        const id = r.int();
-        r.int(); // unknown, always seen as 0
-        const facing = r.int();
-        items.push({ id, x: newX, y: newY, z: parseFloat(newZ), facing, oldX, oldY });
+      const items = [], users = [];
+      if (new DataView(raw).getUint16(4) === 3207) {
+        const oldX = r.int(), oldY = r.int(), x = r.int(), y = r.int();
+        const count = r.int();
+        for (let i = 0; i < count; i++) {
+          const id = r.int();
+          r.str(); // oldZ
+          items.push({ id, x, y, z: parseFloat(r.str()), oldX, oldY });
+        }
+        const rollerId = r.int();
+        if (r.remaining() >= 4 && r.int() !== 0) { // 0 = no user, 1 = walks, 2 = slides
+          const index = r.int();
+          r.str(); // oldZ
+          users.push({ index, x, y, z: parseFloat(r.str()) });
+        }
+        return { items, users, rollerId };
       }
-      return { items };
+      const count = r.int();
+      for (let i = 0; i < count; i++) {
+        const type = r.int();
+        if (type === 3) {
+          const index = r.int(), headDir = r.int(), bodyDir = r.int();
+          users.push({ index, headDir, bodyDir });
+          continue;
+        }
+        if (type !== 0 && type !== 1) break; // unknown entry: its length is unknown too
+        const oldX = r.int(), oldY = r.int(), x = r.int(), y = r.int();
+        r.str(); // oldZ
+        const z = parseFloat(r.str());
+        const id = r.int();
+        if (type === 1) {
+          r.int(); // animation time
+          items.push({ id, x, y, z, facing: r.int(), oldX, oldY });
+        } else {
+          r.int(); r.int(); // move type, animation time
+          const bodyDir = r.int(), headDir = r.int();
+          users.push({ index: id, x, y, z, headDir, bodyDir });
+        }
+      }
+      return { items, users };
     } catch(e) { return null; }
   };
   window.onPacket('SlideObjectBundle', p => {
     if (!p.parsed) return;
     p.parsed.items.forEach(({ id, x, y, z, facing }) => {
       const item = window.Room.floorItems[id];
-      if (item) { item.x = x; item.y = y; item.z = z; item.facing = facing; }
+      if (item) { item.x = x; item.y = y; item.z = z; if (facing !== undefined) item.facing = facing; }
+    });
+    p.parsed.users.forEach(e => {
+      const u = window.Room.users[e.index];
+      if (!u) return;
+      ['x', 'y', 'z', 'headDir', 'bodyDir'].forEach(k => { if (e[k] !== undefined) u[k] = e[k]; });
     });
   });
 
-  // ObjectDataUpdate (IN): a SINGLE floor item's state changed (e.g. a lamp toggled) — id
-  // comes as a string. Confirmed via two real captures toggling one item's state between
-  // "0" and "1".
+  // An item's contents changed: take the new stuff data, keep the edition number if it isn't resent
+  function applyStuff(id, stuff) {
+    const item = window.Room.floorItems[id];
+    if (!item) return;
+    const old = item.stuff || {};
+    if (old.uniqueSerial !== undefined && stuff.uniqueSerial === undefined) {
+      stuff = Object.assign({}, stuff, { uniqueSerial: old.uniqueSerial, uniqueSerialSize: old.uniqueSerialSize });
+    }
+    item.stuff = stuff;
+  }
+
+  // ObjectDataUpdate (IN): a SINGLE floor item's contents changed (e.g. a lamp toggled): id as a
+  // string, then its stuff data. `state` is the state text, undefined for kinds without one.
   window.PacketParsers.IN.ObjectDataUpdate = raw => {
     const r = window.makeReader(raw); if (!r) return null;
     try {
       const id    = parseInt(r.str());
-      r.int(); // unknown, always seen as 0
-      const state = r.str();
-      return { id, state };
+      const stuff = parseStuff(r);
+      return { id, state: stuff.state, stuff };
     } catch(e) { return null; }
   };
   window.onPacket('ObjectDataUpdate', p => {
-    if (!p.parsed) return;
-    const item = window.Room.floorItems[p.parsed.id];
-    if (item) { item.stuff = item.stuff || {}; item.stuff.state = p.parsed.state; }
+    if (p.parsed) applyStuff(p.parsed.id, p.parsed.stuff);
   });
 
   // ObjectRemove (IN 2703, already named in pkt.js): a floor item was picked up / removed
@@ -810,6 +856,22 @@
   window.onPacket('ObjectRemove', p => {
     if (!p.parsed) return;
     delete window.Room.floorItems[p.parsed.id];
+  });
+
+  // ObjectRemoveMultiple (IN 402): {i:count}{i:id}*count{i:pickerId}, several floor items removed
+  // at once. Room Inspector injects this with pickerId -1 to hide tiles only on your own screen:
+  // those are still in the room, so they stay listed.
+  window.PacketParsers.IN.ObjectRemoveMultiple = raw => {
+    const r = window.makeReader(raw); if (!r) return null;
+    try {
+      const count = r.int(), ids = [];
+      for (let i = 0; i < count; i++) ids.push(r.int());
+      return { count, ids, pickerId: r.int() };
+    } catch(e) { return null; }
+  };
+  window.onPacket('ObjectRemoveMultiple', p => {
+    if (!p.parsed || p.parsed.pickerId === -1) return;
+    p.parsed.ids.forEach(id => { delete window.Room.floorItems[id]; });
   });
 
   // RoomProperty (IN 2454, already named RoomPropertyMessageEvent in pkt.js): the room's
@@ -832,13 +894,8 @@
     else if (p.parsed.type === 'landscape') window.Room.landscapeType = p.parsed.value;
   });
 
-  // ObjectsDataUpdate (IN): MULTIPLE floor items' states changed in one packet (e.g. two
-  // items toggled at once) — server batches these rather than sending separate
-  // ObjectDataUpdate packets per item. Note the different per-item layout: id here is an
-  // int, not a string. Layout ported from ui-colorparty.js's own already-working ad-hoc use
-  // of this exact packet for color tiles (count, then per item: id(int), unknown(int),
-  // state(str)) — not re-verified against a fresh capture this session, but it's the same
-  // parser logic already live in this repo.
+  // ObjectsDataUpdate (IN): MULTIPLE floor items' contents changed in one packet: count, then per
+  // item the id (an int here, not a string) and its stuff data.
   window.PacketParsers.IN.ObjectsDataUpdate = raw => {
     const r = window.makeReader(raw); if (!r) return null;
     try {
@@ -846,19 +903,14 @@
       const items = [];
       for (let i = 0; i < count; i++) {
         const id = r.int();
-        r.int(); // unknown
-        const state = r.str();
-        items.push({ id, state });
+        const stuff = parseStuff(r);
+        items.push({ id, state: stuff.state, stuff });
       }
       return { items };
     } catch(e) { return null; }
   };
   window.onPacket('ObjectsDataUpdate', p => {
-    if (!p.parsed) return;
-    p.parsed.items.forEach(({ id, state }) => {
-      const item = window.Room.floorItems[id];
-      if (item) { item.stuff = item.stuff || {}; item.stuff.state = state; }
-    });
+    if (p.parsed) p.parsed.items.forEach(({ id, stuff }) => applyStuff(id, stuff));
   });
 
   window.onPacket('Items', p => {
@@ -926,30 +978,13 @@
 
   // --- Inventory ---
 
-  // dataTypeRaw's low byte is the real category (same 0/1/2/3/5 switch below); bit 0x100
-  // is a separate flag meaning "this item also carries a unique edition number/size pair"
-  // (limited editions, e.g. "37/100") — same flag convention already confirmed and used
-  // for room floor items in the Objects/ObjectAdd parsers above (dataTypeRaw & 0x100).
-  // Before this, an LTD item's raw cat (0-255 range plus the 0x100 bit, e.g. 256) fell
-  // through the switch's default with no case matching, and — worse — left the two
-  // trailing ints unread, misaligning every item after it in the same FurniList packet,
-  // which threw on the next item's field reads and silently truncated window.Inventory to
-  // whatever had parsed before the LTD item (confirmed byte-exact against a live capture,
-  // zero leftover bytes once the flag is handled).
+  // Same stuff data as room items, but stored as {category, data, uniqueSerial?, uniqueSerialSize?}.
+  // Every kind must be read completely: one unread field misaligns all items after it in the
+  // same FurniList packet and cuts the inventory short.
   function parseInventoryStuff(r) {
-    const dataTypeRaw = r.int();
-    const cat = dataTypeRaw & 0xFF;
-    let data = null;
-    switch (cat) {
-      case 0: data = { state: r.str() }; break;
-      case 1: { const c=r.int(); const map={}; for(let i=0;i<c;i++){map[r.str()]=r.str();} data={map}; break; }
-      case 2: { const c=r.int(); const arr=[]; for(let i=0;i<c;i++) arr.push(r.str()); data={array:arr}; break; }
-      case 3: data = { state: r.str() }; break;
-      case 5: { const c=r.int(); const arr=[]; for(let i=0;i<c;i++) arr.push(r.int()); data={intArray:arr}; break; }
-      default: data = null; break;
-    }
-    const result = { category: cat, data };
-    if (dataTypeRaw & 0x100) { result.uniqueSerial = r.int(); result.uniqueSerialSize = r.int(); }
+    const { category, uniqueSerial, uniqueSerialSize, ...data } = parseStuff(r);
+    const result = { category, data: Object.keys(data).length ? data : null };
+    if (uniqueSerial !== undefined) { result.uniqueSerial = uniqueSerial; result.uniqueSerialSize = uniqueSerialSize; }
     return result;
   }
 
@@ -1063,130 +1098,34 @@
     window.Inventory.items[p.parsed.id] = p.parsed;
   });
 
+  // The removed id is the item's first id (placementId), which isn't always the key used here
   window.onPacket('FurniListRemove', p => {
     if (!p.parsed) return;
-    delete window.Inventory.items[p.parsed.itemId];
+    const items = window.Inventory.items, itemId = p.parsed.itemId;
+    let key = itemId;
+    if (!items[itemId] || items[itemId].placementId !== itemId) {
+      for (const k in items) if (items[k].placementId === itemId) { key = k; break; }
+    }
+    delete items[key];
   });
-
 
   // --- Friends ---
 
-  // Convert raw binary to {i:..}{s:".."}{b:..}{x:..} string for tokenized parsers
-  function rawToTokenString(raw, packetName) {
-    if (!raw || raw.byteLength <= 6) return '';
-    const pay   = raw.slice(6);
-    const bytes = new Uint8Array(pay);
-    const view  = new DataView(pay);
-    let out = '{in:' + packetName + '}';
-    let i = 0;
-    while (i < bytes.length) {
-      const rem = bytes.length - i;
-      if (rem >= 2) {
-        const slen = view.getUint16(i);
-        if (slen > 0 && slen <= rem - 2 && slen <= 4096) {
-          const strBytes = new Uint8Array(pay, i + 2, slen);
-          let ok = true;
-          for (let j = 0; j < Math.min(slen, 8); j++) {
-            if (strBytes[j] < 9) { ok = false; break; }
-          }
-          if (ok) {
-            // Latin-1 decode to match G-Earth's byte-by-byte string display
-            let str = '';
-            for (let j = 0; j < slen; j++) str += String.fromCharCode(strBytes[j]);
-            out += '{s:"' + str.replace(/\\/g,'\\\\').replace(/"/g,'\\"') + '"}';
-            i += 2 + slen; continue;
-          }
-        }
-      }
-      if (rem >= 4) {
-        const n = view.getInt32(i);
-        // Only consume as int if value fits in "reasonable" Habbo range.
-        // Values >= 0x01000000 likely mean a bool byte was read as the high byte of an int.
-        if ((n >= 0 && n < 0x01000000) || (n < 0 && n >= -65536)) { out += '{i:' + n + '}'; i += 4; continue; }
-      }
-      if (bytes[i] === 0 || bytes[i] === 1) { out += '{b:' + (bytes[i] ? 'true' : 'false') + '}'; i++; continue; }
-      out += '{x:' + bytes[i].toString(16).padStart(2, '0') + '}'; i++;
-    }
-    return out;
-  }
-
-  class FriendListParser {
-    static parse(packet) {
-      const tokens = this.tokenize(packet);
-      let i = 0;
-      const read  = () => tokens[i++];
-      const peek  = () => tokens[i];
-      const expectInt    = () => { const t = read(); if (!t || t.type !== 'i') throw new Error('Expected int at ' + (i-1) + ', got ' + JSON.stringify(t)); return t.value; };
-      const expectString = () => { const t = read(); if (!t || t.type !== 's') throw new Error('Expected string at ' + (i-1) + ', got ' + JSON.stringify(t)); return t.value; };
-      const expectBool   = () => { const t = read(); if (!t || t.type !== 'b') throw new Error('Expected bool at ' + (i-1) + ', got ' + JSON.stringify(t)); return t.value; };
-
-      if (peek()?.type === 'in') read();
-
-      const categoryCount = expectInt();
-      for (let c = 0; c < categoryCount; c++) { expectInt(); expectString(); }
-
-      const friendCount = expectInt();
-      const friends = [];
-
-      for (let f = 0; f < friendCount; f++) {
-        try {
-          const friend = {};
-          friend.id              = expectInt();
-          friend.name            = expectString();
-          friend.gender          = expectInt();
-          friend.online           = peek()?.type === 'b' ? expectBool() : expectInt() === 1;
-          friend.followingAllowed = peek()?.type === 'b' ? expectBool() : expectInt() === 1;
-          friend.motto           = peek()?.type === 's' ? expectString() : '';
-          friend.categoryId      = expectInt();
-          friend.figureColor     = expectInt();
-          friend.figure          = peek()?.type === 's' ? expectString() : this.readBrokenFigure(tokens, () => peek(), () => read());
-          friend.realName        = peek()?.type === 's' ? expectString() : '';
-          friends.push(friend);
-        } catch(err) {
-          console.error('[FriendListParser] friend', f, err.message);
-          break;
-        }
-      }
-
-      let fragmentEnded = false;
-      if (peek()?.type === 'b') fragmentEnded = expectBool();
-
-      return { categoryCount, friendCount, friends, fragmentEnded };
-    }
-
-    static readBrokenFigure(tokens, peek, read) {
-      const parts = [];
-      while (peek()) {
-        const t = peek();
-        if (t.type === 'i' && tokens[tokens.indexOf(t) + 1]?.type === 's') break;
-        if (t.type === 'b') break;
-        parts.push(read().value);
-      }
-      return parts.join(' ');
-    }
-
-    static tokenize(str) {
-      const regex = /\{(i|s|b|x|in):([^}]*)\}/g;
-      const toks  = [];
-      let m;
-      while ((m = regex.exec(str)) !== null) {
-        const type = m[1];
-        let value  = m[2];
-        if (type === 'i') value = parseInt(value, 10);
-        else if (type === 'b') value = value === 'true';
-        else if (type === 'x') value = parseInt(value, 16);
-        toks.push({ type, value });
-      }
-      return toks;
-    }
-  }
-
-  // FriendListFragment (IN): tokenized parser — converts binary → token string, then parses
+  // FriendListFragment: totalFragments, fragmentIndex, count, then the friends
   window.PacketParsers.IN.FriendListFragment = function(raw) {
-    const str = rawToTokenString(raw, 'FriendListFragment');
-    if (!str) return null;
-    try { return FriendListParser.parse(str); }
-    catch(e) { console.error('[FriendListFragment]', e); return null; }
+    const r = window.makeReader(raw); if (!r) return null;
+    try {
+      const totalFragments = r.int(), fragmentIndex = r.int(), friendCount = r.int();
+      const friends = [];
+      for (let i = 0; i < friendCount; i++) {
+        friends.push({
+          id: r.int(), name: r.str(), gender: r.int(), online: r.bool(), followingAllowed: r.bool(),
+          figure: r.str(), categoryId: r.int(), motto: r.str(), realName: r.str(), lastAccess: r.str(),
+          persistedMessageUser: r.bool(), vip: r.bool(), pocketHabbo: r.bool(), relationshipStatus: r.short(),
+        });
+      }
+      return { totalFragments, fragmentIndex, friendCount, friends };
+    } catch(e) { console.error('[FriendListFragment]', e); return null; }
   };
 
   // Friend state: keyed by user id

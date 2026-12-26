@@ -385,52 +385,30 @@
       _updateCPInfo();
     });
 
-    // UserUpdate can bundle several users' moves in one packet, but the shared parser
-    // (core/parsers.js) only reads the first entity — if self isn't first, our move gets
-    // dropped and the position card goes stale. Read the raw packet ourselves and loop
-    // every entity (same approach as extensions/fun/mimic.js's Follow handler) so self's
-    // x/y updates the instant the packet arrives, regardless of packing order.
+    // UserUpdate can bundle several users' moves in one packet, self isn't always the first
     window.onPacket('UserUpdate', p => {
-      if (!p.raw || _cpSelfIdx === null) return;
-      try {
-        const r = window.makeReader(p.raw);
-        if (!r) return;
-        const count = r.int();
-        for (let i = 0; i < count; i++) {
-          const index = r.int();
-          const x = r.int();
-          const y = r.int();
-          r.str(); r.int(); r.int(); r.str(); // z, headDir, bodyDir, action
-          if (index === _cpSelfIdx) {
-            const posEl = rc.querySelector('#__cp_upos');
-            if (posEl) posEl.textContent = x + ', ' + y;
-            break;
-          }
-        }
-      } catch(_) {}
+      if (!p.parsed || _cpSelfIdx === null) return;
+      const me = p.parsed.updates.find(u => u.index === _cpSelfIdx);
+      const posEl = me && rc.querySelector('#__cp_upos');
+      if (posEl) posEl.textContent = me.x + ', ' + me.y;
     });
 
     // Bulk tile state updates — re-walk if field changes while color is active
     window.onPacket('ObjectsDataUpdate', p => {
-      if (!p.raw) return;
-      try {
-        const r = window.makeReader(p.raw);
-        if (!r) return;
-        const count = r.int();
-        const changedIds = new Set();
-        for (let i = 0; i < count; i++) {
-          const id = String(r.int());
-          r.int();
-          const state = parseInt(r.str());
-          if (_cpTiles[id]) {
-            if (_cpTiles[id].state !== state) changedIds.add(id);
-            _cpTiles[id].state = state;
-          }
-          if (_cpTileTargetId && id === _cpTileTargetId) _cpSetColorFromTileState(state);
+      if (!p.parsed) return;
+      const changedIds = new Set();
+      p.parsed.items.forEach(item => {
+        const id = String(item.id);
+        const state = parseInt(item.state);
+        if (isNaN(state)) return;
+        if (_cpTiles[id]) {
+          if (_cpTiles[id].state !== state) changedIds.add(id);
+          _cpTiles[id].state = state;
         }
-        const autoEl = rc.querySelector('#__cp_autopos');
-        if (autoEl && autoEl.checked) _cpBestPosition(changedIds);
-      } catch(_) {}
+        if (_cpTileTargetId && id === _cpTileTargetId) _cpSetColorFromTileState(state);
+      });
+      const autoEl = rc.querySelector('#__cp_autopos');
+      if (autoEl && autoEl.checked) _cpBestPosition(changedIds);
     });
 
     // Reset on room change

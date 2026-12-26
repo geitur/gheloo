@@ -14,7 +14,7 @@
   // changes: `docker exec -it gheloo-db-db-1 psql -U postgres -c "ALTER TABLE ..."`,
   // then `docker compose restart postgrest` (it caches the schema, won't see new columns
   // until restarted).
-  var SUPABASE_URL      = 'https://userlogger.databin.uk';
+  var SUPABASE_URL      = 'https://data.databin.uk';
   var SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoiYW5vbiIsImlzcyI6ImdoZWxvby1zZWxmaG9zdCIsImlhdCI6MTcwMDAwMDAwMCwiZXhwIjo0MTAyNDQ0ODAwfQ.9uAMhqRJOL-m_xtTO5duAUOAw-4pKk4LEENcT47crXU';
 
   if (SUPABASE_URL.indexOf('YOUR_PROJECT') !== -1) {
@@ -73,11 +73,26 @@
       console.warn('[Supabase] outbox save failed:', e);
     }
   }
+  // Every ExtendedProfile reply (ban checker / id scan: several per second) used to do a
+  // full JSON.parse + JSON.stringify of the whole outbox synchronously in the packet
+  // handler — that's what made big ban checks lag the game. Buffer in memory and write
+  // once per ENQUEUE_FLUSH_MS instead; pagehide flushes so a closed tab loses nothing.
+  var ENQUEUE_FLUSH_MS = 500;
+  var _pendingEnqueue = [];
+  var _enqueueTimer = null;
+  function flushPendingEnqueue() {
+    if (_enqueueTimer) { clearTimeout(_enqueueTimer); _enqueueTimer = null; }
+    if (!_pendingEnqueue.length) return;
+    var items = loadOutbox();
+    for (var i = 0; i < _pendingEnqueue.length; i++) items.push(_pendingEnqueue[i]);
+    _pendingEnqueue = [];
+    saveOutbox(items);
+  }
+  window.addEventListener('pagehide', flushPendingEnqueue);
   function enqueueUsers(users, opts) {
     if (!users || !users.length) return;
-    var items = loadOutbox();
-    users.forEach(function(u) { items.push({ u: u, o: opts || {}, _k: _nextOutboxKey() }); });
-    saveOutbox(items);
+    users.forEach(function(u) { _pendingEnqueue.push({ u: u, o: opts || {}, _k: _nextOutboxKey() }); });
+    if (!_enqueueTimer) _enqueueTimer = setTimeout(flushPendingEnqueue, ENQUEUE_FLUSH_MS);
   }
 
   // One POST can carry many rows — upsertUsers() already accepts an array. Sending only
@@ -132,9 +147,10 @@
     'Content-Type':  'application/json',
   };
 
-  // previous_names/previous_figures history length — each figure string can run
-  // 100-150+ chars, so this is the single biggest per-row size lever.
-  var HISTORY_CAP = 12;
+  // previous_names/previous_figure_ids history length. Figures are ids into the shared
+  // `figures` table now (8 bytes each), so keep everything (owner 2026-12-14: all avatars
+  // ever). The DB trigger log_change also writes every name/figure change to user_changes.
+  var HISTORY_CAP = 100000;
 
   function appendUniq(arr, val) {
     if (!val || arr.indexOf(val) !== -1) return arr;
@@ -215,18 +231,15 @@
 
     // Fetch existing rows to detect name/figure changes
     var existing = {};
-    try {
-      var r = await fetch(
-        SUPABASE_URL + '/rest/v1/users?id=in.(' + ids.join(',') + ')&select=id,name,figure,motto,gender,type,favorite_group,achievement_score,previous_names,previous_figure_ids,last_name_change',
-        { headers: HEADERS }
-      );
-      if (r.ok) {
-        var rows = await r.json();
-        rows.forEach(function(u) { existing[u.id] = u; });
-      }
-    } catch(e) {
-      console.warn('[Supabase] fetch existing failed:', e);
-    }
+    // A failed read must stop here (the outbox retries): carrying on as if these users were new
+    // would overwrite their stored name and outfit history with empty lists.
+    var r = await fetch(
+      SUPABASE_URL + '/rest/v1/users?id=in.(' + ids.join(',') + ')&select=id,name,figure,motto,gender,type,favorite_group,achievement_score,previous_names,previous_figure_ids,last_name_change',
+      { headers: HEADERS }
+    );
+    if (!r.ok) throw new Error('fetch existing failed: ' + r.status);
+    var rows = await r.json();
+    rows.forEach(function(u) { existing[u.id] = u; });
 
     // 'room'/'profile' are real-time — you're either physically in the room right now or
     // you just opened their live profile card. 'guild'/'relationship' reflect whatever

@@ -22,8 +22,7 @@
   const WIRED_FALLBACK_RE = /wired.*tile|tile.*wired|tile_walk|walk_magic/i;
   // Magic walk tiles (walk_magic*/tile_walk_magic*) don't use ObjectDataUpdate for
   // visibility — confirmed via live capture: hiding sends a fake IN packet with raw
-  // header 402 (no shortName registered for it in PKT, so it must be sent by numeric
-  // id) carrying {i:itemCount}{i:objectId}{i:-1}; showing again is just a normal
+  // header 402 (ObjectRemoveMultiple) carrying {i:itemCount}{i:objectId}{i:-1}; showing again is just a normal
   // Objects packet re-adding that single item.
   const MAGIC_HIDE_PACKET_ID = 402;
   const MAGIC_TILE_RE = /walk_magic/i;
@@ -118,34 +117,9 @@
   window.onPacket('Items', function(p) { _lastExpr.items = rawToExpr('IN', 'Items', p.raw); });
   window.onPacket('FloorHeightMap', function(p) { _lastExpr.heightmap = floorHeightMapToExpr(p.raw); });
 
-  // The furni "stuff" data section is category-tagged and variable-shape (see
-  // parsers.js's parseItemData: 0/3/4 = plain state string, 1 = string map, 2 =
-  // string array, 5 = int array, 6 = scoreboard w/ leaderboard entries, 7 =
-  // crackable). window.Inventory only preserves enough info to rebuild categories
-  // 0/1/2/3/5 faithfully — 6/7 carry extra fields the inventory list never stores,
-  // so those fall back to a plain state (won't perfectly match, but stays valid).
-  function buildItemStuffExpr(stuff) {
-    const cat = stuff && stuff.category;
-    const data = stuff && stuff.data;
-    if ((cat === 0 || cat === 3 || cat === 4) && data) return '{i:' + cat + '}' + gStr(data.state == null ? '0' : data.state);
-    if (cat === 1 && data && data.map) {
-      const entries = Object.entries(data.map);
-      let out = '{i:1}{i:' + entries.length + '}';
-      entries.forEach(function(kv) { out += gStr(kv[0]) + gStr(kv[1]); });
-      return out;
-    }
-    if (cat === 2 && data && data.array) {
-      let out = '{i:2}{i:' + data.array.length + '}';
-      data.array.forEach(function(v) { out += gStr(v); });
-      return out;
-    }
-    if (cat === 5 && data && data.intArray) {
-      let out = '{i:5}{i:' + data.intArray.length + '}';
-      data.intArray.forEach(function(v) { out += '{i:' + v + '}'; });
-      return out;
-    }
-    return '{i:0}' + gStr('0'); // unsupported/unknown category — plain default state
-  }
+  // The furni "stuff" data section is category-tagged and variable-shape; core/parsers.js both
+  // reads it and writes it back.
+  function buildItemStuffExpr(stuff) { return window.stuffToExpr(stuff); }
 
   // Your own room-entity id + name, off window.Room.users — same numeric id space as
   // a real furni's ownerId (confirmed: matches the ownerId a real Objects/Items
@@ -277,7 +251,10 @@
     try { parts = r.str().trim().split(/\s+/); } catch(e) { reportStatus('Placer: could not read outgoing PlaceObject.'); return; }
     if (parts.length < 3) { reportStatus('Placer: unexpected PlaceObject payload format.'); return; }
     const invId = parts[0], x = parseInt(parts[1], 10), y = parseInt(parts[2], 10), rot = parseInt(parts[3] || '0', 10);
-    const inv = window.Inventory && window.Inventory.items && window.Inventory.items[invId];
+    if (isNaN(x) || isNaN(y)) return; // wall item (":w=.. l=..") — only floor placement is mirrored
+    // The packet carries the placement id, Inventory.items is keyed by the item id
+    const inv = Object.values((window.Inventory && window.Inventory.items) || {})
+      .find(function(it) { return String(it.placementId) === invId; });
     const typeId = inv ? parseInt(inv.typeId, 10) : null;
     if (typeId == null) {
       reportStatus('Placer: unknown typeId for invId ' + invId + ' — inventory not loaded yet, requesting.');

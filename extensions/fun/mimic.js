@@ -27,6 +27,8 @@
           const gp = new window.GPacket(p.raw);
           cb({
             name: p.name,
+            direction: p.direction,
+            parsed: p.parsed,
             packet: {
               reset()       { gp.offset = 6; },
               readInt()     { return gp.readInt(); },
@@ -86,6 +88,9 @@
     processPacket(intercept) {
       try {
         const name = intercept.name;
+        // Several names (Chat, Dance, ...) exist in both directions with another layout
+        const outgoing = name === 'GetSelectedBadges' || name === 'LookTo';
+        if ((intercept.direction === 'OUT') !== outgoing) return;
 
         if (name === 'UserObject') { this.handleUserObject(intercept); return; }
         if (name === 'RoomReady')  { this.handleRoomReady();           return; }
@@ -127,44 +132,18 @@
     }
 
     handleUsers(intercept) {
-      const p = intercept.packet; p.reset();
-      const count = p.readInt();
-      for (let i = 0; i < count; i++) {
-        const id     = p.readInt();
-        const name   = p.readString();
-        const motto  = p.readString();
-        const figure = p.readString();
-        const index  = p.readInt();
-        p.readInt(); p.readInt(); p.readString(); // x, y, z
-        p.readInt();                               // bodyDirection
-        const type = p.readInt();
-        this.idToIndex.set(id, index); this.indexToId.set(index, id);
-        this.idToName.set(id, name);   this.idToFigure.set(id, figure);
-        this.idToMotto.set(id, motto);
-        if (type === 1) {                          // Human user
-          const gender = p.readString();
-          this.idToGender.set(id, gender);
-          if (id === this.targetId && this.state === 'active') {
-            this.targetIndex = index;
-            if (this.Figure) this.extension.sendPacket('UpdateFigureData', gender, figure);
-            if (this.Motto)  this.extension.sendPacket('ChangeMotto', motto);
-          }
-          p.readInt(); p.readInt(); p.readString(); p.readString();
-          p.readInt(); p.readBoolean();
-        } else if (type === 2) {                   // Pet — Nitro format
-          p.readInt(); p.readInt(); p.readString(); p.readInt(); // subType, ownerId, ownerName, rarityLevel
-          p.readBoolean();                                        // hasRider
-          p.readInt(); p.readInt(); p.readInt();                  // unknown x3
-        } else if (type === 3) {                   // Public bot
-          p.readString(); p.readInt(); p.readString(); p.readInt(); // gender, ownerId, ownerName, botType
-          const dataCount = p.readInt();
-          for (let s = 0; s < dataCount; s++) p.readInt();
-        } else if (type === 4) {                   // Private bot
-          p.readString(); p.readInt(); p.readString(); p.readInt(); // gender, ownerId, ownerName, botType
-          p.readInt();                                               // unknown
-          p.readInt(); p.readInt(); p.readInt(); p.readInt();        // 4 skill ints
+      ((intercept.parsed && intercept.parsed.users) || []).forEach(u => {
+        this.idToIndex.set(u.id, u.index); this.indexToId.set(u.index, u.id);
+        this.idToName.set(u.id, u.name);   this.idToFigure.set(u.id, u.figure);
+        this.idToMotto.set(u.id, u.motto);
+        if (!u.isUser) return;
+        this.idToGender.set(u.id, u.gender);
+        if (u.id === this.targetId && this.state === 'active') {
+          this.targetIndex = u.index;
+          if (this.Figure) this.extension.sendPacket('UpdateFigureData', u.gender, u.figure);
+          if (this.Motto)  this.extension.sendPacket('ChangeMotto', u.motto);
         }
-      }
+      });
     }
 
     handleTargetSelection(intercept) {
@@ -232,7 +211,7 @@
 
     handleUserTyping(intercept) {
       const p = intercept.packet; p.reset();
-      const index = p.readInt(); const typingState = p.readBoolean();
+      const index = p.readInt(); const typingState = p.readInt() === 1; // an int, not a bool
       if (this.Typing && index === this.targetIndex)
         this.extension.sendPacket(typingState ? 'StartTyping' : 'CancelTyping');
     }
@@ -243,7 +222,7 @@
       p.readInt(); const bubble = p.readInt();
       if (index !== this.targetIndex) return;
       const name = intercept.name;
-      if      (name === 'Chat'    && this.Talk)    this.extension.sendPacket('Chat', message, bubble, -1);
+      if      (name === 'Chat'    && this.Talk)    this.extension.sendPacket('Chat', message, bubble);
       else if (name === 'Shout'   && this.Shout)   this.extension.sendPacket('Shout', message, bubble);
       else if (name === 'Whisper' && this.Whisper)
         this.extension.sendPacket('Whisper', this.targetName + ' ' + message, bubble);

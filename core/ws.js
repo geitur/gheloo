@@ -128,7 +128,10 @@
       r.str(); // name
       const figure = r.str();
       const fid = _findOutId('UpdateFigureData');
-      if (fid !== null) window.sendPacket('OUT', fid, '{s:"M"}{s:"' + figure.replace(/"/g,'\\"') + '"}');
+      // The profile has no gender; known if the target is in this room
+      const inRoom = Object.values(window.Room.users).find(u => u.isUser && u.id === id);
+      const gender = inRoom && /^f/i.test(inRoom.gender) ? 'F' : 'M';
+      if (fid !== null) window.sendPacket('OUT', fid, '{s:"' + gender + '"}{s:"' + figure.replace(/"/g,'\\"') + '"}');
     } catch(_e) {}
   });
 
@@ -542,8 +545,14 @@
         function pushShort(v)  { const ab = new ArrayBuffer(2); new DataView(ab).setInt16(0, v);  parts.push(ab); }
         function pushByte(v)   { const ab = new ArrayBuffer(1); new DataView(ab).setInt8(0, v);   parts.push(ab); }
         function pushString(s) {
-          const bytes = new Uint8Array(s.length);
-          for (let i = 0; i < s.length; i++) bytes[i] = s.charCodeAt(i) & 0xFF;
+          // The hotel uses UTF-8. Expressions copied from the Packet Logger hold the raw bytes as
+          // one character each instead: if those already are valid UTF-8, keep them as they are.
+          let bytes = new Uint8Array(s.length), wide = false;
+          for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); if (c > 0xFF) wide = true; bytes[i] = c; }
+          if (!wide && bytes.some(b => b > 0x7F)) {
+            try { new TextDecoder('utf-8', { fatal: true }).decode(bytes); } catch (_e) { wide = true; }
+          }
+          if (wide) bytes = new TextEncoder().encode(s);
           pushShort(bytes.length);
           parts.push(bytes.buffer);
         }
@@ -559,7 +568,7 @@
         let m;
         while ((m = re.exec(expr)) !== null) {
           if (m[1] !== undefined) {
-            pushString(m[1].replace(/\\"/g,'"').replace(/\\\\/g,'\\').replace(/\\r/g,'\r').replace(/\\n/g,'\n'));
+            pushString(m[1].replace(/\\(["\\rn])/g, (_, c) => c === 'r' ? '\r' : c === 'n' ? '\n' : c));
             continue;
           }
           const type = m[2];
@@ -568,6 +577,7 @@
             case 'i': pushInt(parseInt(value)); break;
             case 'u': pushShort(parseInt(value)); break;
             case 'b': pushByte(value === 'true' ? 1 : parseInt(value)); break;
+            case 'x': pushByte(parseInt(value, 16) || 0); break; // raw byte, as shown by the Packet Logger
             case 'l': { const ab = new ArrayBuffer(8); new DataView(ab).setBigInt64(0, BigInt(value)); parts.push(ab); break; }
             case 'd': { const ab = new ArrayBuffer(8); new DataView(ab).setFloat64(0, parseFloat(value)); parts.push(ab); break; }
           }
@@ -832,7 +842,7 @@
     return {
       say:     (text, style=0)       => _out(1314, w=>{w.str(text);w.int(style);}),
       shout:   (text, style=0)       => _out(2085, w=>{w.str(text);w.int(style);}),
-      whisper: (name, text, style=0) => _out(1543, w=>{w.str(name);w.str(text);w.int(style);}),
+      whisper: (name, text, style=0) => _out(1543, w=>{w.str(name+' '+text);w.int(style);}),
       walkTo:  (x, y)                => _out(3320, w=>{w.int(x);w.int(y);}),
       dance:   (id=1)                => _out(2080, w=>{w.int(id);}),
       stand:   ()                    => _out(2080, w=>{w.int(0);}),

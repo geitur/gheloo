@@ -64,7 +64,7 @@
   }
 
   // ── Wear + cooldown ──────────────────────────────────────────────────────────────
-  const WEAR_COOLDOWN_MS = 16000;
+  const WEAR_COOLDOWN_MS = 5000;
   let _wearCooldownUntil = 0;
 
   function _wearFigure(figure, gender) {

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Gheloo",
-  "version": "2.6.8",
+  "version": "3.0.0",
   "icons": {
     "16": "icons/icon16.png",
     "48": "icons/icon48.png",
@@ -20,8 +20,8 @@
   "permissions": ["tabs", "alarms", "storage", "scripting"],
   "content_scripts": [
     {
-      "matches": ["https://www.leet.city/hotel"],
-      "js": ["core/eval-hook.js", "core/ws-url.js", "core/loading.js", "core/pkt.js", "core/ws.js", "core/parsers.js", "core/supabase.js", "core/update-toast.js", "core/avatar-img.js", "extensions/userext/manager.js", "content.js",
+      "matches": ["https://www.leet.city/hotel", "https://www.habblet.city/hotel", "https://testhotel.nl/*", "https://www.testhotel.nl/*"],
+      "js": ["core/eval-hook.js", "core/ws-url.js", "core/loading.js", "core/pkt.js", "core/packet-db.js", "core/ws.js", "core/parsers.js", "core/supabase.js", "core/update-toast.js", "core/avatar-img.js", "extensions/userext/manager.js", "content.js",
         "extensions/scripting/sender.js",
         "extensions/scripting/logger.js",
         "extensions/scripting/packet-manipulator.js",
@@ -33,31 +33,33 @@
         "extensions/games/guitarhero.js",
         "extensions/games/bingo.js",
         "extensions/games/stoelendans.js",
+        "extensions/games/nervous-game.js",
         "extensions/rooms/furni-hider.js",
         "extensions/rooms/room-clone.js",
         "extensions/rooms/area-mover.js",
         "extensions/rooms/floor-editor.js",
         "extensions/rooms/room-viewer-loader.js",
         "extensions/rooms/poster-mover.js",
-        "extensions/rooms/room-deleter.js",
+        "extensions/rooms/roomad-mover.js",
+        "extensions/rooms/photo-row-filler.js",
         "extensions/fun/user-database.js",
         "extensions/fun/outfit-randomizer.js",
         "extensions/fun/mimic.js",
         "extensions/fun/friendbot.js",
-        "extensions/exploits/marktplaats.js",
         "extensions/exploits/packet-race-test.js",
         "extensions/exploits/photo-library.js",
+        "extensions/exploits/ltd.js",
         "extensions/settings/room-history.js"],
       "run_at": "document_start",
       "world": "MAIN",
       "all_frames": true
     },
     {
-      "matches": ["https://www.leet.city/hotel"],
+      "matches": ["https://www.leet.city/hotel", "https://www.habblet.city/hotel", "https://testhotel.nl/*", "https://www.testhotel.nl/*"],
       "js": ["core/bridge.js"],
       "run_at": "document_start",
       "all_frames": true
     }
   ],
-  "host_permissions": ["https://www.leet.city/*", "https://qwcfsqsrtegyvvwkzcgb.supabase.co/*", "https://userlogger.databin.uk/*", "https://api.github.com/*", "https://github.com/*", "https://*.githubusercontent.com/*", "https://ipapi.co/*"]
+  "host_permissions": ["https://www.leet.city/*", "https://www.habblet.city/*", "https://images.habblet.city/*", "https://testhotel.nl/*", "https://www.testhotel.nl/*", "https://qwcfsqsrtegyvvwkzcgb.supabase.co/*", "https://userlogger.databin.uk/*", "https://api.github.com/*", "https://github.com/*", "https://*.githubusercontent.com/*", "https://ipapi.co/*"]
 }

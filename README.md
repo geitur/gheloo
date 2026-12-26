@@ -18,10 +18,10 @@ There's no Chrome Web Store auto-update since this isn't published there. Instea
 ## What's in the hub
 
 - **Scripting** — Packet Sender, Packet Logger, Macros, Multi Tab Sender, Room Inspector
-- **Games** — Color Party auto-play, Guitar Hero auto-play
-- **Rooms** — Furni Hider, Room Clone, Area Mover
+- **Games** — Color Party auto-play, Guitar Hero auto-play, Nervous Game
+- **Rooms** — Furni Hider, Room Clone, Area Mover, Poster Mover
 - **Fun** — User Database, Mimic, Friend Adder
-- **Exploits** — Marktplaats, Photo Library
+- **Exploits** — Ecotron, Photo Library, Photo Row Filler, LTD
 - **Settings** — FPS overlay, appearance toggles, Room History
 - **Extensions** — paste your own JS, runs alongside everything else, no rebuild needed
 

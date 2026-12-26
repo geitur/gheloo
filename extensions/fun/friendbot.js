@@ -82,6 +82,7 @@
     fb.querySelector('#__fb_startstop').addEventListener('click', function() {
       _fbEnabled = !_fbEnabled;
       this.textContent = _fbEnabled ? 'Stop' : 'Start';
+      _fbProcessRoom(); // also add everyone who is already in the room
     });
 
     // Block MessengerError{i:0}{i:3} — suppress friend request error popup
@@ -121,10 +122,11 @@
         if (u.name === window._selfName) return;
         if (_fbAdded.has(u.name)) return;
         const name = u.name;
-        _fbAdded.add(name);
         setTimeout(() => {
-          if (!_fbEnabled) return;
-          window.sendPacket('OUT', pktId, '{s:"' + name + '"}');
+          // Marked only once really sent, so pressing Stop halfway doesn't skip the rest next time
+          if (!_fbEnabled || _fbAdded.has(name)) return;
+          if (!window.sendPacket('OUT', pktId, '{s:"' + name + '"}')) return;
+          _fbAdded.add(name);
           _fbAddedList.unshift(name);
           _fbSave();
           _updateList();

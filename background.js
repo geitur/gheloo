@@ -166,7 +166,11 @@ chrome.action.onClicked.addListener(function() {
 
 chrome.runtime.onStartup.addListener(checkForUpdate);
 chrome.runtime.onInstalled.addListener(checkForUpdate);
-chrome.alarms.create('ghelooUpdateCheck', { periodInMinutes: 180 });
+// Only when missing: this script runs again at every service worker start, and creating the
+// alarm anew would restart its three hours each time.
+chrome.alarms.get('ghelooUpdateCheck', function(alarm) {
+  if (!alarm) chrome.alarms.create('ghelooUpdateCheck', { periodInMinutes: 180 });
+});
 chrome.alarms.onAlarm.addListener(function(alarm) {
   if (alarm.name === 'ghelooUpdateCheck') checkForUpdate();
 });

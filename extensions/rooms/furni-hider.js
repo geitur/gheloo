@@ -12,19 +12,14 @@
   let _renderFn     = null;
 
   function buildRestoreGStr(item) {
-    let stuffCat = 0, stuffStr = '{s:"0"}';
-    if (item.stuff) {
-      if (item.stuff.category !== undefined) stuffCat = item.stuff.category;
-      if (item.stuff.state    !== undefined) stuffStr = '{s:"' + String(item.stuff.state).replace(/"/g, '\\"') + '"}';
-    }
     return '{i:1}'
-      + '{i:' + item.ownerId + '}{s:"' + (item.ownerName || '') + '"}'
+      + '{i:' + item.ownerId + '}{s:"' + (item.ownerName || '').replace(/"/g, '\\"') + '"}'
       + '{i:1}'
       + '{i:' + item.id + '}{i:' + item.typeId + '}'
       + '{i:' + item.x + '}{i:' + item.y + '}{i:' + item.facing + '}'
       + '{s:"' + String(item.z) + '"}{s:"' + String(item.sizeZ || '0') + '"}'
       + '{i:' + (item.extra || 0) + '}'
-      + '{i:' + stuffCat + '}' + stuffStr
+      + window.stuffToExpr(item.stuff)
       + '{i:' + (item.expires !== undefined ? item.expires : -1) + '}'
       + '{i:' + (item.usagePolicy || 0) + '}'
       + '{i:' + item.ownerId + '}';

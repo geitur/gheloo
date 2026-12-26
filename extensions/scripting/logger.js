@@ -49,12 +49,17 @@
   // can reuse the exact same heuristic decode the logger displays, instead of guessing.
   window.__hbl_decode = decodePayload;
 
-  // Use structure-guided decoder for known packets; fall back to heuristic.
+  // Best decode first: the client's own layout (core/packet-db.js) if it accounts for every
+  // byte, then our hand-written parsers, then the client layout plus guessed leftovers,
+  // then pure guessing.
   function getDecodeTokens(p) {
+    const auto = window.parsePacket ? window.parsePacket(p) : null;
+    if (auto && !auto.rest) return auto.tokens;
     if (p.raw && p.name && window.decodeWithParser) {
       const t = window.decodeWithParser(p.name, p.direction, p.raw);
       if (t) return t;
     }
+    if (auto) return auto.tokens.concat(decodePayload(p.raw.slice(auto.read)));
     return decodePayload(p.raw);
   }
 
@@ -306,6 +311,15 @@
           h+='</div>';
         }
         h+='</div>';
+      }
+      const auto = window.parsePacket ? window.parsePacket(p) : null;
+      if (auto && Object.keys(auto.fields).length) {
+        h+='<div class="__hbl_dsec"><div class="__hbl_dlbl">Velden'+(auto.rest?' (+'+auto.rest+' onbekende bytes)':'')+'</div>'+
+          '<div style="white-space:pre-wrap;word-break:break-word;font:10px/1.6 monospace;overflow-y:auto;max-height:260px">';
+        Object.entries(auto.fields).forEach(function(kv){
+          h+='<span style="color:#82849a">'+esc(kv[0])+'</span>  '+fmtVal(kv[1],'')+'\n';
+        });
+        h+='</div></div>';
       }
       const pTokens = getDecodeTokens(p);
       if (p.raw && p.raw.byteLength>=6) {

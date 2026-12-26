@@ -190,12 +190,13 @@
       guitarhero: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="9" width="18" height="4" rx="1"/><circle cx="6" cy="17" r="2"/><circle cx="12" cy="17" r="2"/><circle cx="18" cy="17" r="2"/></svg>',
       bingo: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8" cy="8" r="1.2" fill="currentColor" stroke="none"/><circle cx="16" cy="8" r="1.2" fill="currentColor" stroke="none"/><circle cx="8" cy="16" r="1.2" fill="currentColor" stroke="none"/><circle cx="16" cy="16" r="1.2" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.2" fill="currentColor" stroke="none"/></svg>',
       stoelendans: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h12v9H4z"/><path d="M6 15v3M14 15v3M16 6l4-2v11"/><circle cx="10" cy="3" r="1.3" fill="currentColor" stroke="none"/></svg>',
+      grijper: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="8" height="8" rx="1"/><rect x="13" y="3" width="8" height="8" rx="1"/><rect x="3" y="13" width="8" height="8" rx="1"/><rect x="13" y="13" width="8" height="8" rx="1"/></svg>',
+      nervousgame: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 20c2-6 4-9 7-9s5 3 7 9"/><path d="M12 11V4"/><path d="M12 4c-2 0-3 1-3 3"/><path d="M12 4c2 0 3 1 3 3"/></svg>',
       rooms: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 10l9-7 9 7"/><path d="M5 9v11h14V9"/><path d="M9 20v-6h6v6"/></svg>',
       furnihider: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 11V8a2 2 0 012-2h12a2 2 0 012 2v3"/><path d="M3 11h18v4a1 1 0 01-1 1H4a1 1 0 01-1-1v-4z"/><path d="M4 16v3M20 16v3"/></svg>',
       roomclone: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="13" height="13" rx="2"/><path d="M8 16v3a2 2 0 002 2h9a2 2 0 002-2v-9a2 2 0 00-2-2h-3"/></svg>',
       areamover: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 9l-3 3 3 3M9 5l3-3 3 3M19 9l3 3-3 3M9 19l3 3 3-3"/><path d="M2 12h20M12 2v20"/></svg>',
       postermover: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5" fill="currentColor" stroke="none"/><path d="M21 15l-5-5L5 21"/></svg>',
-      roomdeleter: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18"/><path d="M8 6V4a1 1 0 011-1h6a1 1 0 011 1v2"/><path d="M19 6l-1 14a1 1 0 01-1 1H7a1 1 0 01-1-1L5 6"/><path d="M10 11v6M14 11v6"/></svg>',
       photolibrary: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14.5 4h-5L7 7H4a2 2 0 00-2 2v9a2 2 0 002 2h16a2 2 0 002-2V9a2 2 0 00-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="4"/></svg>',
       userdatabase: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87"/><path d="M16 3.13a4 4 0 010 7.75"/></svg>',
       outfitrandomizer: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8" cy="8" r="1.2" fill="currentColor" stroke="none"/><circle cx="16" cy="8" r="1.2" fill="currentColor" stroke="none"/><circle cx="8" cy="16" r="1.2" fill="currentColor" stroke="none"/><circle cx="16" cy="16" r="1.2" fill="currentColor" stroke="none"/><circle cx="8" cy="12" r="1.2" fill="currentColor" stroke="none"/><circle cx="16" cy="12" r="1.2" fill="currentColor" stroke="none"/></svg>',
@@ -210,14 +211,14 @@
       antispin: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 0115-6.7M21 12a9 9 0 01-15 6.7"/><path d="M17 3v5h-5M7 21v-5h5"/><path d="M3 3l18 18"/></svg>',
       rightclick: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2a7 7 0 00-7 7v6a7 7 0 0014 0V9a7 7 0 00-7-7z"/><path d="M12 2v9h6"/></svg>',
       hidetyping: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 11.5a8.38 8.38 0 01-.9 3.8 8.5 8.5 0 01-7.6 4.7 8.38 8.38 0 01-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 01-.9-3.8 8.5 8.5 0 014.7-7.6 8.38 8.38 0 013.8-.9h.5a8.48 8.48 0 018 8v.5z"/><path d="M3 3l18 18"/></svg>',
+      mutechat: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 5h16v11h-9l-5 4V5z"/><path d="M2 2l20 20"/></svg>',
       rejoin: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 2v6h-6"/><path d="M3 11a9 9 0 0115-6.7L21 8"/><path d="M3 22v-6h6"/><path d="M21 13a9 9 0 01-15 6.7L3 16"/></svg>',
       cursor: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 3l6.5 16 2-6.5L20 10.5z"/></svg>',
       steal: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg>',
       me: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-7 8-7s8 3 8 7"/></svg>',
       proxy: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 17H7a5 5 0 010-10h2M15 7h2a5 5 0 010 10h-2M8 12h8"/></svg>',
       exploits: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 2L3 14h7l-1 8 11-14h-7l1-6z"/></svg>',
-      marktplaats: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l1.5-5h15L21 9"/><path d="M4 9h16v10a1 1 0 01-1 1H5a1 1 0 01-1-1V9z"/><path d="M9 13a3 3 0 006 0"/></svg>',
-      deurwaarder: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 12l-8.5 8.5a1.5 1.5 0 01-2-2L12 10"/><path d="M17.5 8.5L22 4"/><path d="M2 22h10"/><path d="M13.5 4.5l6 6"/><path d="M10.5 7.5l6 6"/></svg>',
+      ltd: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/><circle cx="12" cy="12" r="2.5"/></svg>',
       roomhistory: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/><path d="M3 12a9 9 0 011.5-5" opacity="0.35"/></svg>',
       avatarcompass: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/></svg>',
       ping: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12h4l2-7 4 14 2-7h8"/></svg>',
@@ -428,6 +429,7 @@
             { id: 'guitarhero', title: 'Guitar Hero', subtitle: 'Auto-play Guitar Hero', icon: ICONS.guitarhero, close: false, onClick: showPanelById('__gh') },
             { id: 'bingo', title: 'Bingo', subtitle: 'Auto-roll to match the host dice', icon: ICONS.bingo, close: false, onClick: showPanelById('__bg') },
             { id: 'stoelendans', title: 'Stoelendans', subtitle: 'Auto-walk hokje', icon: ICONS.stoelendans, close: false, onClick: showPanelById('__sd') },
+            { id: 'nervousgame', title: 'Nervous Game', subtitle: 'Autowalk bij wortel', icon: ICONS.nervousgame, close: false, onClick: showPanelById('__ng') },
           ]},
         ],
       },
@@ -445,7 +447,6 @@
             } },
             { id: 'areamover', title: 'Area Mover', subtitle: 'Shift a rectangular area of furni, stack by stack', icon: ICONS.areamover, close: false, onClick: showPanelById('__am_panel') },
             { id: 'postermover', title: 'Poster Mover', subtitle: 'Move wall items everywhere', icon: ICONS.postermover, close: false, onClick: showPanelById('__pm_panel') },
-            { id: 'roomdeleter', title: 'Room Deleter', subtitle: 'Permanently delete every room you own', icon: ICONS.roomdeleter, close: false, onClick: showPanelById('__rd_panel') },
           ]},
         ],
       },
@@ -468,10 +469,10 @@
         id: 'exploits', label: 'Exploits', icon: ICONS.exploits,
         sections: [
           { label: '', rows: [
-            { id: 'marktplaats', title: 'Marktplaats', subtitle: 'Marktplaats Dupe', icon: ICONS.marktplaats, close: false, onClick: showPanelById('__mb') },
-            { id: 'pktracetest', title: 'Ecotron', subtitle: '8 (BC Shop)/(Rare)/Token items naar de recycler', icon: ICONS.pktsender, close: false, onClick: showPanelById('__ptt') },
-            { id: 'deurwaarder', title: 'Deurwaarder', subtitle: 'Dupe Dashboard', icon: ICONS.deurwaarder, close: false, onClick: function() { window.open('https://deurwaarder.databin.uk/', '_blank'); } },
+            { id: 'pktracetest', title: 'Ecotron', subtitle: '8 (BC Shop)/(Rare)/(CC)/Token items naar de recycler', icon: ICONS.pktsender, close: false, onClick: showPanelById('__ptt') },
             { id: 'photolibrary', title: 'Photo Library', subtitle: 'Save and organize camera photos', icon: ICONS.photolibrary, close: false, onClick: showPanelById('__photolib') },
+            { id: 'photorowfiller', title: 'Photo Row Filler', subtitle: 'Plaats alle inventory-foto\'s in een rij langs de muur', icon: ICONS.photolibrary, close: false, onClick: showPanelById('__prf_panel') },
+            { id: 'ltd', title: 'LTD', subtitle: '', icon: ICONS.ltd, close: false, onClick: showPanelById('__ltd_panel') },
           ]},
         ],
       },
@@ -492,6 +493,7 @@
           ]},
           { label: 'Chat', rows: [
             { id: 'hidetyping', title: 'Hide Typing Bubble', subtitle: 'Hide the balloon that appears when you are typing', icon: ICONS.hidetyping, close: false, onClick: function() { toggleHideTyping(); } },
+            { id: 'mutechat', title: 'Chat Dempen', subtitle: 'Blokkeer alle inkomende chat (spelers, bots, wired)', icon: ICONS.mutechat, close: false, onClick: function() { toggleMuteChat(); } },
           ]},
           { label: 'Commands', rows: [
             { id: 'rejoin', title: 'Rejoin Command', subtitle: 'Type :rejoin in chat to re-enter this room', icon: ICONS.rejoin, close: false, onClick: function() { toggleRejoinCommand(); } },
@@ -758,7 +760,10 @@
       '</div>' +
       '<div class="ghl-me-card ghl-proxy-card" style="margin-top:10px">' +
         '<div class="ghl-proxy-url-lbl">Gheloo Hub</div>' +
-        '<div class="ghl-proxy-btn" id="ghl-proxy-hub-btn" style="margin-top:10px">Open Hub</div>' +
+        '<div style="display:flex;gap:6px;align-self:stretch;margin-top:10px">' +
+          '<div class="ghl-proxy-btn" id="ghl-proxy-hub-btn" style="margin-top:0;flex:1">Open Hub</div>' +
+          '<div class="ghl-proxy-btn" id="ghl-proxy-dv2-btn" style="margin-top:0;flex:0 0 auto" title="Deurwaarder V2 (localhost:8765)">V2</div>' +
+        '</div>' +
       '</div>';
     panelEl.appendChild(proxyContent);
     contentEls['proxy'] = proxyContent;
@@ -773,6 +778,10 @@
 
     proxyContent.querySelector('#ghl-proxy-hub-btn').addEventListener('click', function() {
       window.open('https://hub.databin.uk/', '_blank');
+    });
+
+    proxyContent.querySelector('#ghl-proxy-dv2-btn').addEventListener('click', function() {
+      window.open('http://localhost:8765/', '_blank');
     });
 
     function _renderMid() {
@@ -1245,6 +1254,275 @@
     window.Gheloo.setActive('darkmode', _darkModeOn);
     _applyDarkMode();
 
+    // Hide Cosmetics — client-side only, for this browser alone. Strips custom profile/room
+    // cosmetics so everything renders default. Four independent categories, matching the hotel's
+    // own customize window tabs: frames, banners, trail, aura. CSS categories (frames/banners/
+    // aura-filter) inject a <style>; renderer categories (aura/trail) are drawn on the PixiJS
+    // room canvas and handled by wrapping the avatar model's setValue (see below). Avatars stay
+    // visible — we only neutralise the cosmetic layer, never the element.
+    const COSMETICS_STORAGE_KEY = '__ghk_hidecosmetics_settings';
+    const HC_CATS = ['frames', 'banners', 'trail', 'aura'];
+    const HC_LABELS = { frames: 'Frames', banners: 'Banners', trail: 'Trail', aura: 'Aura' };
+    const _hideCfg = { frames: false, banners: false, trail: false, aura: false };
+    try {
+      const _savedCosm = JSON.parse(localStorage.getItem(COSMETICS_STORAGE_KEY) || '{}');
+      if (_savedCosm.on === true) { // migrate old all-or-nothing flag -> all categories on
+        HC_CATS.forEach(function (c) { _hideCfg[c] = true; });
+      } else {
+        HC_CATS.forEach(function (c) { if (_savedCosm[c]) _hideCfg[c] = true; });
+      }
+    } catch (_) {}
+
+    function _persistCfg() {
+      try { localStorage.setItem(COSMETICS_STORAGE_KEY, JSON.stringify(_hideCfg)); } catch (_) {}
+    }
+    function _anyCat() { return HC_CATS.some(function (c) { return _hideCfg[c]; }); }
+
+    // CSS rules grouped per category. The "banners" category also resets the custom profile-card
+    // theme (window bg colour, motto bar, light-colour text) — the infostand look travels with the
+    // banner, so hiding banners restores the default card (requested).
+    const HC_CSS = {
+      frames: [
+        // Infostand frame overlay — border-image glow drawn ~20px outside the window.
+        '.infostand-profile-border { display:none !important; }',
+        // Big profile card frame overlay: border-image var(--profile-frame) with a solid 55/20/35px
+        // border fallback that renders as BLACK bands once the image is blanked — hide it whole.
+        '.user-profile .profile-frame-overlay { display:none !important; }',
+        // NB: do NOT add a generic [style*="customize/frames/"] rule — it is unqualified so it also
+        // matches the customize picker tiles (.layout-grid-item), blanking the frame thumbnails you
+        // pick from, and it is slow (attribute-substring key selector against every element). The
+        // real frame display surfaces are the specific selectors above plus the nametag below.
+        // In-room nametag: a custom one adds .with-custom-border (80px tall, frame border-image +
+        // extra decoration). Keep the engine-sized container (position stays valid) but make it
+        // frameless/centred and paint the default pill onto the name text so it fits each name.
+        '.nitro-context-menu.name-only.with-custom-border { border-image:none !important; border:none !important; background:none !important; image-rendering:auto !important; align-items:center !important; justify-content:center !important; }',
+        '.nitro-context-menu.name-only.with-custom-border .context-menu-extra-border { display:none !important; }',
+        '.nitro-context-menu.name-only.with-custom-border .text-shadow { background:rgba(0,0,0,.5) !important; border:2px solid hsla(0,0%,100%,.5) !important; border-radius:.25rem !important; padding:1px 8px !important; font-size:18px !important; line-height:normal !important; white-space:nowrap !important; }',
+      ],
+      banners: [
+        // Banner sits behind the avatar on the .body-image box; default box colour is #656565.
+        '.body-image[style*="customize/banners/"] { background-image:none !important; background-color:#656565 !important; }',
+        // Infostand card theme (travels with the banner): custom window background -> default #3d3d3d
+        '.nitro-infostand[style*="background-color"] { background-color:#3d3d3d !important; }',
+        // Motto bar: default light translucent grey (custom/light-color profiles darken it).
+        '.nitro-infostand-container .nitro-infostand .motto-container { background-color:hsla(0,0%,100%,.206) !important; border:1px solid #181818 !important; }',
+        // .light-color darkens infostand text to #1c1c1c; unreadable over the reset dark bg -> white.
+        '.nitro-infostand-container .nitro-infostand.light-color .content-area, .nitro-infostand-container .nitro-infostand.light-color .content-area .text-white, .nitro-infostand-container .nitro-infostand.light-color .content-area .motto-input { color:#fff !important; }',
+      ],
+      aura: [
+        // Profile aura/glow is an inline SVG filter on the avatar image (no CSS class).
+        '[style*="user-customize-aura"] { filter:none !important; }',
+      ],
+      trail: [], // trail is renderer-only (no profile CSS)
+    };
+
+    const _cosmeticsStyle = document.createElement('style');
+    _cosmeticsStyle.id = '__ghk_hidecosmetics';
+
+    function _buildCss() {
+      let rules = [];
+      HC_CATS.forEach(function (c) { if (_hideCfg[c] && HC_CSS[c]) rules = rules.concat(HC_CSS[c]); });
+      return rules.join('\n');
+    }
+
+    // ── In-room aura / trail (PixiJS, no DOM) ────────────────────────────────────────
+    // The glow/trail around avatars is drawn on the room canvas from two leet-custom model
+    // variables: "figure_aura" and "figure_trail". Each room object's model is a RoomObjectModel
+    // (minified class, but property/method names survive: ._map is a native Map of var->value,
+    // .setValue(k,v) bumps ._updateCounter so the visualization rebuilds next tick). We wrap
+    // setValue ONCE on the shared model prototype to force the var(s) whose category is on to 0 —
+    // catching every future server update and every avatar that spawns later, across room changes,
+    // without polling. Furni share the prototype but never carry these keys, so filtering by key
+    // name is safe. Originals are stashed so turning a category off restores it live (no refresh).
+    const HC_VAR = { aura: 'figure_aura', trail: 'figure_trail' };
+    const _auraOrig = new WeakMap();   // model -> { figure_aura, figure_trail }
+    const _auraTouched = new Set();    // models we changed, for restore
+    let _auraWrapped = false;
+    let _auraPoll = null;
+
+    // Collect avatar RoomObjectModels by walking the known RoomEngine object graph directly:
+    //   RoomEngine._roomManager._rooms (Map) -> room._renderer._objects (Map) -> obj._model (-> _map)
+    // All these property names survive minification (verified via the live probe). This is O(number
+    // of room objects) — NOT a blind BFS. The earlier BFS traversed the whole Pixi/texture graph
+    // (100k+ objects) on every poll tick and dropped the client to ~2 FPS; never reintroduce it.
+    function _findAuraModels() {
+      const RE = window.RoomEngine;
+      const models = [];
+      try {
+        const rm = RE && RE._roomManager;
+        const rooms = rm && rm._rooms;
+        if (!rooms || typeof rooms.forEach !== 'function') return models;
+        rooms.forEach(function (room) {
+          try {
+            const objs = room && room._renderer && room._renderer._objects;
+            if (!objs || typeof objs.forEach !== 'function') return;
+            objs.forEach(function (obj) {
+              try {
+                const m = obj && obj._model;
+                if (m && m._map instanceof Map && typeof m.setValue === 'function' && m._map.has('figure_aura')) models.push(m);
+              } catch (_) {}
+            });
+          } catch (_) {}
+        });
+      } catch (_) {}
+      return models;
+    }
+
+    function _ensureAuraWrap(models) {
+      if (_auraWrapped) return true;
+      const sample = (models && models[0]) || _findAuraModels()[0];
+      if (!sample) return false;
+      const proto = Object.getPrototypeOf(sample);
+      if (proto && !proto.__ghAuraWrapped) {
+        const orig = proto.setValue;
+        const getV = proto.getValue;
+        proto.setValue = function (key, val) {
+          if ((key === 'figure_aura' && _hideCfg.aura) || (key === 'figure_trail' && _hideCfg.trail)) {
+            if (val) { // remember the real incoming value so we can restore it later
+              let o = _auraOrig.get(this); if (!o) { o = {}; _auraOrig.set(this, o); }
+              o[key] = val; _auraTouched.add(this);
+            }
+            // CRITICAL: the logic re-sets figure_trail/figure_aura every frame (animated). setValue
+            // bumps _updateCounter, which forces the avatar visualization to rebuild. If we blindly
+            // write 0 each time, the value is already 0 so nothing visibly changes but the rebuild
+            // still fires every frame -> 2 FPS. Skip the write entirely when it is already cleared.
+            let cur; try { cur = getV.call(this, key); } catch (_) { cur = undefined; }
+            if (cur === 0 || cur === '0' || cur === undefined || cur === null) return;
+            val = 0;
+          }
+          return orig.call(this, key, val);
+        };
+        proto.__ghAuraWrapped = true;
+      }
+      _auraWrapped = true;
+      return true;
+    }
+
+    // Force one var (figure_aura / figure_trail) to 0 on all current avatar models, stashing orig.
+    function _sweepVar(models, varKey) {
+      models.forEach(function (m) {
+        try {
+          const cur = m.getValue ? m.getValue(varKey) : null;
+          if (cur) {
+            let o = _auraOrig.get(m); if (!o) { o = {}; _auraOrig.set(m, o); }
+            o[varKey] = cur; _auraTouched.add(m);
+          }
+          m.setValue(varKey, 0);
+        } catch (_) {}
+      });
+    }
+
+    // Restore one var's stashed original on every touched model (category turned off).
+    function _restoreVar(varKey) {
+      _auraTouched.forEach(function (m) {
+        const o = _auraOrig.get(m);
+        if (!o || !o[varKey]) return;
+        try { m.setValue(varKey, o[varKey]); } catch (_) {}
+        delete o[varKey];
+      });
+    }
+
+    function _applyRendererHide() {
+      // Restore any category that is now off.
+      if (!_hideCfg.aura) _restoreVar(HC_VAR.aura);
+      if (!_hideCfg.trail) _restoreVar(HC_VAR.trail);
+      const need = _hideCfg.aura || _hideCfg.trail;
+      if (!need) { if (_auraPoll) { clearInterval(_auraPoll); _auraPoll = null; } return; }
+      const models = _findAuraModels();
+      _ensureAuraWrap(models);
+      if (_hideCfg.aura) _sweepVar(models, HC_VAR.aura);
+      if (_hideCfg.trail) _sweepVar(models, HC_VAR.trail);
+      // If no avatars/RoomEngine yet, poll until the prototype can be wrapped once. After the wrap
+      // takes, future avatars are handled automatically by the wrapped setValue, so polling stops.
+      if (!_auraWrapped && !_auraPoll) {
+        _auraPoll = setInterval(function () {
+          if (!(_hideCfg.aura || _hideCfg.trail)) { clearInterval(_auraPoll); _auraPoll = null; return; }
+          const m = _findAuraModels();
+          if (_ensureAuraWrap(m)) {
+            if (_hideCfg.aura) _sweepVar(m, HC_VAR.aura);
+            if (_hideCfg.trail) _sweepVar(m, HC_VAR.trail);
+            clearInterval(_auraPoll); _auraPoll = null;
+          }
+        }, 1500);
+      }
+    }
+
+    function _applyHideCosmetics() {
+      const el = _cosmeticsStyle;
+      const css = _buildCss();
+      el.textContent = css;
+      if (css && !el.parentNode) document.head.appendChild(el);
+      else if (!css && el.parentNode) el.parentNode.removeChild(el);
+      _applyRendererHide();
+      _injectButton();
+    }
+
+    function _setCat(cat, val) {
+      _hideCfg[cat] = !!val;
+      _persistCfg();
+      _applyHideCosmetics();
+    }
+
+    // Master toggle (Gheloo menu button): all on if any is off, else all off.
+    function toggleHideCosmetics() {
+      const target = !HC_CATS.every(function (c) { return _hideCfg[c]; });
+      HC_CATS.forEach(function (c) { _hideCfg[c] = target; });
+      _persistCfg();
+      _applyHideCosmetics();
+    }
+
+    // ── Checkbox panel injected into the top-right corner of the customize window header ──
+    // Four leet-styled checkboxes (frames / banners / trail / aura), one per category, so each can
+    // be toggled independently. The header (.user-customize-header) is position:relative, so the
+    // panel is absolutely positioned in its corner. Re-run on a slow interval so it stays present
+    // when the window reopens / re-renders. Replaces the old Gheloo menu row and wear-side button.
+    const _hcPanelCss = document.createElement('style');
+    _hcPanelCss.id = '__ghk_hc_panel_css';
+    _hcPanelCss.textContent = [
+      '.gh-hc-corner{position:absolute;top:5px;right:6px;z-index:5;display:grid;grid-template-columns:auto auto;gap:3px 10px;padding:5px 7px;background:rgba(0,0,0,.45);border-radius:6px;box-shadow:inset 0 0 0 1px hsla(0,0%,100%,.231);font-family:"Ubuntu Custom",sans-serif;font-size:11px;color:#fff;line-height:1}',
+      '.gh-hc-corner label{display:flex;align-items:center;gap:4px;color:#fff!important;cursor:pointer;margin:0;white-space:nowrap;font-weight:700}',
+      '.gh-hc-corner input{cursor:pointer;margin:0;flex:0 0 auto}',
+    ].join('\n');
+    document.head.appendChild(_hcPanelCss);
+
+    function _syncPanel(root) {
+      const scope = root || document;
+      const list = scope.querySelectorAll ? scope.querySelectorAll('.gh-hc-corner input[data-ghcat]') : [];
+      list.forEach(function (cb) { cb.checked = _hideCfg[cb.getAttribute('data-ghcat')]; });
+    }
+
+    function _injectButton() { // kept name: called from _applyHideCosmetics / interval
+      const win = document.querySelector('.user-customize');
+      if (!win) return;
+      const header = win.querySelector('.user-customize-header');
+      if (!header) return;
+      if (header.querySelector('.gh-hc-corner')) { _syncPanel(header); return; }
+      const panel = document.createElement('div');
+      panel.className = 'gh-hc-corner';
+      HC_CATS.forEach(function (cat) {
+        const lbl = document.createElement('label');
+        const cb = document.createElement('input');
+        cb.type = 'checkbox';
+        cb.className = 'form-check-input';
+        cb.setAttribute('data-ghcat', cat);
+        cb.checked = _hideCfg[cat];
+        cb.addEventListener('change', function () { _setCat(cat, cb.checked); });
+        lbl.appendChild(cb);
+        lbl.appendChild(document.createTextNode(HC_LABELS[cat]));
+        panel.appendChild(lbl);
+      });
+      header.appendChild(panel);
+    }
+
+    // NOTE: do NOT use a subtree MutationObserver on <body> here. In a busy room the client mutates
+    // the DOM thousands of times per second; the browser builds a mutation record for every one of
+    // those (subtree:true) and that overhead alone drops the hotel to ~2 FPS, even if our callback
+    // is cheap. Instead poll with a cheap querySelector on a slow interval — _injectButton bails
+    // immediately when the customize window is closed, and picks up tab switches within 500ms.
+    setInterval(function () { try { _injectButton(); } catch (_) {} }, 500);
+
+    _applyHideCosmetics();
+
     const ANTISPIN_STORAGE_KEY = '__ghk_antispin_settings';
     let _antiSpinOn = false;
     try {
@@ -1333,6 +1611,41 @@
     }
     window.Gheloo.setActive('hidetyping', _hideTypingOn);
     _applyHideTyping();
+
+    const MUTECHAT_STORAGE_KEY = '__ghk_mutechat_settings';
+    let _muteChatOn = false;
+    try {
+      const _savedMuteChat = JSON.parse(localStorage.getItem(MUTECHAT_STORAGE_KEY) || '{}');
+      if (_savedMuteChat.on) _muteChatOn = true;
+    } catch(_) {}
+
+    function _saveMuteChatSettings() {
+      try { localStorage.setItem(MUTECHAT_STORAGE_KEY, JSON.stringify({ on: _muteChatOn })); } catch(_) {}
+    }
+
+    // Blocks the incoming Chat / Shout / Whisper broadcasts outright, so no chat bubble
+    // ever renders — from players, bots or wired (wired has no packet of its own; it
+    // arrives as a normal Chat/Shout/Whisper, so muting the three covers it). Uses the
+    // same window._blockIncomingFilters map ws.js consults on BOTH the main-thread and
+    // the worker socket paths, so it works regardless of where this hotel's socket lives.
+    function _applyMuteChat() {
+      if (!window._blockIncomingFilters) return;
+      ['Chat', 'Shout', 'Whisper'].forEach(function(name) {
+        const id = _getPktId(name, 'IN');
+        if (id === null) return;
+        if (_muteChatOn) window._blockIncomingFilters[id] = true;
+        else delete window._blockIncomingFilters[id];
+      });
+    }
+
+    function toggleMuteChat() {
+      _muteChatOn = !_muteChatOn;
+      window.Gheloo.setActive('mutechat', _muteChatOn);
+      _saveMuteChatSettings();
+      _applyMuteChat();
+    }
+    window.Gheloo.setActive('mutechat', _muteChatOn);
+    _applyMuteChat();
 
     const REJOIN_STORAGE_KEY = '__ghk_rejoin_settings';
     let _rejoinOn = false;
@@ -1572,7 +1885,7 @@
 
   // Bring-to-front on click: clicking any panel raises it above the others.
   (function() {
-    var _IDS = ['__hbl','__snd','__mac','__rc','__fb','__mb','__mimic','__tst','__ext','__fh_panel','__rclone','__photolib','__ins_panel','__am_panel','__userdb','__udb_nc','__udb_ac','__udb_range','__udb_bc','__udb_bh','__rv_panel','__wc_panel','__bg','__pm_panel','__ws_panel','__rd_panel','__or_panel'];
+    var _IDS = ['__hbl','__snd','__mac','__rc','__fb','__mb','__mimic','__tst','__ext','__fh_panel','__rclone','__photolib','__ins_panel','__am_panel','__userdb','__udb_nc','__udb_ac','__udb_range','__udb_bc','__udb_bh','__rv_panel','__wc_panel','__bg','__pm_panel','__ws_panel','__rd_panel','__rfl_panel','__or_panel','__tb_panel','__grp_panel','__prf_panel','__ltd_panel','__hsb_panel','__lmb_panel'];
     var _gameStack = []; // back = bottom, front = top
 
     // Find the stacking host for a game panel.

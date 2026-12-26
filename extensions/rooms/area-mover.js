@@ -32,6 +32,7 @@
     return null;
   }
   function _sleep(ms) { return new Promise(function(r) { setTimeout(r, ms); }); }
+  function _log(msg) { console.log('[AreaMover]', msg); }
   const MOVE_DELAY_MS = 65;
   const UNDO_DELAY_MS = 100;
   function _typeName(typeId) {
@@ -103,11 +104,6 @@
   let _previewGhosts = []; // { ghostId, ownerId }
   const PKT_OBJ_REMOVE_IN = 2703; // same hardcoded id furni-hider.js uses to remove a floor item client-side
   function _buildGhostObjectAddExpr(ghostId, item, x, y) {
-    let stuffCat = 0, stuffState = '0';
-    if (item.stuff) {
-      if (item.stuff.category !== undefined) stuffCat = item.stuff.category;
-      if (item.stuff.state !== undefined) stuffState = String(item.stuff.state);
-    }
     return '{i:' + ghostId + '}' +
       '{i:' + item.typeId + '}' +
       '{i:' + x + '}' +
@@ -116,7 +112,7 @@
       '{s:"' + String(item.z != null ? item.z : '0.0') + '"}' +
       '{s:"' + String(item.sizeZ != null ? item.sizeZ : '1.0') + '"}' +
       '{i:' + (item.extra || 0) + '}' +
-      '{i:' + stuffCat + '}{s:"' + stuffState.replace(/"/g, '\\"') + '"}' +
+      window.stuffToExpr(item.stuff) +
       '{i:-1}{i:1}' +
       '{i:' + item.ownerId + '}{s:"' + (item.ownerName || '').replace(/"/g, '\\"') + '"}';
   }
@@ -240,18 +236,42 @@
   window.onPacket('RoomReady', function() {
     _setWalkBlocked(false);
     _pendingCapture = false;
-    if (window.RoomEngine && window.RoomEngine.areaSelectionManager().areaSelectionState !== 0) {
+    if (_manualSrcActive) { _manualSrcActive = false; _manualSrcC1 = null; }
+    if (window.RoomEngine && typeof window.RoomEngine.areaSelectionManager === 'function' &&
+        window.RoomEngine.areaSelectionManager().areaSelectionState !== 0) {
       window.RoomEngine.areaSelectionManager().deactivate();
     }
     _clearSourceAreaLiveHighlight();
     _sourceAreaPicking = false;
   });
   window.onPacket('MoveAvatar', function(p) {
-    if (!_pendingCapture || p.direction !== 'OUT' || !p.raw) return;
-    const r = window.makeReader(p.raw);
-    if (!r) return;
+    if (p.direction !== 'OUT') return;
+    if (!_manualSrcActive && !_pendingCapture) return;
     let x, y;
-    try { x = r.int(); y = r.int(); } catch (e) { return; }
+    if (p.parsed) {
+      x = p.parsed.x; y = p.parsed.y;
+    } else {
+      if (!p.raw) return;
+      const r = window.makeReader(p.raw);
+      if (!r) return;
+      try { x = r.int(); y = r.int(); } catch (e) { return; }
+    }
+    // Manual two-corner source pick (leet/habblet fallback — see startSourceAreaSelect):
+    // first blocked click sets corner A, second sets corner B, walk stays blocked across both.
+    if (_manualSrcActive) {
+      if (!_manualSrcC1) {
+        _manualSrcC1 = { x: x, y: y };
+        _log('First corner (' + x + ',' + y + ') set — now click the opposite corner.');
+        return;
+      }
+      _ptA = { x: Math.min(_manualSrcC1.x, x), y: Math.min(_manualSrcC1.y, y) };
+      _ptB = { x: Math.max(_manualSrcC1.x, x), y: Math.max(_manualSrcC1.y, y) };
+      _stopManualSrcCapture();
+      _renderCaptureStatus();
+      _log('Source area set: ' + (_ptB.x - _ptA.x + 1) + 'x' + (_ptB.y - _ptA.y + 1) + ' tiles.');
+      return;
+    }
+    // Destination capture.
     _dstPt = { x: x, y: y };
     _pendingCapture = false;
     // Deferred, not immediate — this runs from inside ws.js's addPacket(), which fires
@@ -276,6 +296,29 @@
   // of those steps — is patched here to also keep window.__gh_FurniSelect's recolor in
   // sync live on whatever's currently inside the rectangle, not just once at the end.
   let _sourceAreaPicking = false;
+  // Manual two-corner source picker — the fallback for hotels/builds where the native
+  // area-selection manager is unreachable (window.RoomEngine not exposed, or its API
+  // changed by a client update — e.g. a leet rebuild the eval-hook regex no longer
+  // matches). Same mechanism Destination capture already uses: MoveAvatar is blocked so
+  // the avatar doesn't walk, but the click still reaches our listener, giving the tile
+  // x/y with no client internals. Ported from room-clone.js's identical fallback.
+  let _manualSrcActive = false;
+  let _manualSrcC1 = null;
+  function _startManualSrcCapture() {
+    _manualSrcActive = true;
+    _manualSrcC1 = null;
+    _sourceAreaPicking = true;
+    _setWalkBlocked(true);
+    _log('Native area-select unavailable — click the FIRST corner tile, then the opposite corner.');
+    _renderCaptureStatus();
+  }
+  function _stopManualSrcCapture() {
+    _manualSrcActive = false;
+    _manualSrcC1 = null;
+    _sourceAreaPicking = false;
+    // Deferred: the click that ends the capture is still being sent, see the destination capture
+    setTimeout(function() { if (!_manualSrcActive && !_pendingCapture) _setWalkBlocked(false); }, 0);
+  }
   let _sourceAreaLiveHighlightedIds = [];
   let _sourceAreaColorMatched = false;
   function _matchSourceAreaHighlightColors() {
@@ -318,28 +361,55 @@
   }
   function startSourceAreaSelect(logFn) {
     if (!(window.Room && window.Room.id)) { logFn('Not in a room.'); return; }
-    if (!window.RoomEngine) { logFn('Real room engine not detected yet — try again in a moment, or reload the page.'); return; }
-    const mgr = window.RoomEngine.areaSelectionManager();
-    if (mgr.areaSelectionState !== 0) return; // already active — ignore, not a fresh start
-    _clearSourceAreaLiveHighlight();
-    _ensureSourceAreaSetHighlightPatched(mgr);
-    mgr.activate(function(x, y, w, h) {
-      mgr.deactivate();
-      _clearSourceAreaLiveHighlight();
-      _sourceAreaPicking = false;
-      // clearHighlight() (called by deactivate() above, but also independently by other
-      // native UI sharing this same manager, e.g. Wired's own area-select screens)
-      // invokes the callback with all-zeros when there's no real selection to report.
-      if (w && h) {
-        _ptA = { x: x, y: y };
-        _ptB = { x: x + w - 1, y: y + h - 1 };
-        _renderCaptureStatus();
+    // Fresh start — drop any previously-captured area (and a manual capture left mid-pick)
+    // so re-clicking "Select Source Area" always lets you draw a NEW rectangle to replace
+    // the old one, instead of silently doing nothing because a selection already exists.
+    if (_manualSrcActive) _stopManualSrcCapture();
+    _ptA = null; _ptB = null;
+    _clearPreviewGhosts();
+    _renderCaptureStatus();
+    // Native drag-select needs window.RoomEngine (only exposed on eval-wrapped clients)
+    // AND a working area-selection manager. If either is missing — or anything in the
+    // native path throws (API changed by a client update, etc.) — fall back to the manual
+    // two-corner-click picker, which needs no client internals and works on every hotel.
+    if (!window.RoomEngine || typeof window.RoomEngine.areaSelectionManager !== 'function') {
+      _startManualSrcCapture();
+      return;
+    }
+    try {
+      const mgr = window.RoomEngine.areaSelectionManager();
+      if (!mgr || typeof mgr.activate !== 'function' || typeof mgr.startSelecting !== 'function') {
+        _startManualSrcCapture();
+        return;
       }
-      logFn(w && h ? 'Source area set: ' + w + 'x' + h + ' tiles.' : 'Source area selection cancelled.');
-    });
-    mgr.startSelecting();
-    _sourceAreaPicking = true;
-    logFn('Click an empty tile and drag to the opposite corner, then release.');
+      // A completed selection leaves the manager in a non-zero state; it doesn't fall back
+      // to 0 on its own. Early-returning on non-zero (the old behaviour) meant the second
+      // and every later "Select Source Area" click did nothing — you could never change a
+      // selection once made. Force it back to idle first so each click starts a clean drag.
+      if (mgr.areaSelectionState !== 0) { try { mgr.deactivate(); } catch (_e) {} }
+      _clearSourceAreaLiveHighlight();
+      _ensureSourceAreaSetHighlightPatched(mgr);
+      mgr.activate(function(x, y, w, h) {
+        mgr.deactivate();
+        _clearSourceAreaLiveHighlight();
+        _sourceAreaPicking = false;
+        // clearHighlight() (called by deactivate() above, but also independently by other
+        // native UI sharing this same manager, e.g. Wired's own area-select screens)
+        // invokes the callback with all-zeros when there's no real selection to report.
+        if (w && h) {
+          _ptA = { x: x, y: y };
+          _ptB = { x: x + w - 1, y: y + h - 1 };
+          _renderCaptureStatus();
+        }
+        logFn(w && h ? 'Source area set: ' + w + 'x' + h + ' tiles.' : 'Source area selection cancelled.');
+      });
+      mgr.startSelecting();
+      _sourceAreaPicking = true;
+      logFn('Click an empty tile and drag to the opposite corner, then release.');
+    } catch (e) {
+      _log('Native area-select failed (' + (e && e.message ? e.message : e) + ') — switching to manual corner-click mode.');
+      _startManualSrcCapture();
+    }
   }
 
   function init() {
